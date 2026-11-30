@@ -6,3 +6,6 @@ __pycache__/
 *.tar
 *.tar.gz
 .venv/
+data/raw/
+data/interim/
+__pycache__/
