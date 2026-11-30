@@ -1,0 +1,52 @@
+Gerado data/synthetic/synthetic_v2.csv: 10000 linhas, semente 42, sha256 bc630d105e16
+
+Classes:
+risk_level
+low         0.598
+moderate    0.260
+high        0.142
+
+Cenário x classe:
+risk_level          high   low  moderate
+scenario                                
+allocated_but_idle   507     0      1289
+cpu_only               0   477         2
+failed_job           438   213       707
+idle_powered         410    30       285
+idle_unallocated       0   590        15
+inference_light        0  1686        21
+thermal_anomaly       69   285       242
+training_efficient     0  2699        35
+
+Faltantes (%):
+gpu_temp_c                   4.6
+crac_compressor_pct          4.9
+fan_speed                    5.4
+cpu_util_pct                 4.9
+carbon_intensity_gco2_kwh    5.1
+
+Média por classe:
+risk_level                    high      low  moderate
+node_power_w                713.19   756.27    634.87
+node_power_max_w            825.15   869.83    734.38
+energy_kwh                    0.71     0.76      0.63
+gpu_power_w                 106.26   111.14     85.93
+gpu_power_ratio               0.35     0.37      0.29
+gpu_util_pct                  7.27    45.25     19.32
+gpu_util_max_pct              8.14    52.88     23.23
+gpu_mem_used_pct             24.47    41.60     34.22
+gpu_power_limit_w           293.79   294.43    295.26
+gpu_temp_c                   49.70    50.31     47.32
+ambient_temp_c               22.71    22.69     22.78
+outside_temp_c               25.14    25.36     25.69
+crac_compressor_pct          18.87    18.85     18.84
+fan_speed                  4853.64  4460.02   4511.73
+cpu_util_pct                  5.26    12.77      7.12
+load_one                      7.60    17.61     10.14
+node_allocated                0.71     0.90      0.88
+gpus_allocated                2.60     2.77      2.93
+n_jobs                        1.17     1.44      1.42
+job_failed                    0.33     0.05      0.31
+failed_job_runtime_h          1.79     0.03      1.28
+carbon_intensity_gco2_kwh   295.10   290.15    288.60
+risk_score                    4.46     0.17      2.60

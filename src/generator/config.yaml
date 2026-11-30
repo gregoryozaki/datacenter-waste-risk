@@ -6,52 +6,70 @@ n: 10000
 
 # Probabilidade de cada cenário operacional latente (soma = 1).
 scenarios:
-  training_efficient: 0.22
-  inference_light: 0.09
-  cpu_only: 0.06
-  idle_unallocated: 0.07
-  idle_powered: 0.14
+  training_efficient: 0.27
+  inference_light: 0.17
+  cpu_only: 0.05
+  idle_unallocated: 0.06
+  idle_powered: 0.07
   allocated_but_idle: 0.18
-  failed_job: 0.18
+  failed_job: 0.14
   thermal_anomaly: 0.06
 
 hardware:
   n_gpus: 4
   gpu_tdp_w: 300
-  gpu_idle_w: [35, 50]            # potência de uma V100 em repouso
-  gpu_power_caps_w: [300, 250, 200]
-  gpu_power_cap_probs: [0.80, 0.12, 0.08]
-  node_base_w: [250, 350]         # placa-mãe, memória, rede, ventoinhas mínimas
-  cpu_max_w: [250, 450]           # 2x POWER9 a 100%
+  gpu_idle_w: [38, 48]            # V100 em repouso (M100 22-06: mediana 41 W)
+  gpu_power_caps_w: [300, 150]     # M100 22-06: 96,5% em 300 W, ~3% em 150 W
+  gpu_power_cap_probs: [0.965, 0.035]
+  node_base_w: [240, 300]         # M100 22-06: intercepto da regressão = 269 W
   cpu_threads: 128
 
 environment:
-  ambient_c: [18, 27]             # temperatura de entrada do ar no nó
-  outside_c: [16, 34]             # Bolonha, junho
+  ambient_c: [15.5, 28]           # M100 22-06: p1 15,7 / p99 27,5 °C
+  outside_c: [16.5, 34.5]         # Bolonha, junho/2022: p1 16,6 / p99 34,4 °C
   carbon_gco2_kwh: [200, 380]     # rede italiana, com queda ao meio-dia (solar)
+
+# Relações físicas ajustadas por regressão no M100 22-06 (nó-hora).
+physics:
+  gpu_w_per_util: [1.3, 1.7]      # gpu_power ≈ 47 + 1,49 × util
+  node_w_per_cpu_util: 3.3        # node_power ≈ 269 + 4,0 × gpu_power + 3,3 × cpu_util
+  node_w_sd: 50
+  temp_b0: 13.3                   # gpu_temp ≈ 13,3 + 0,81 × ambient + 0,158 × gpu_power (sd 1,7)
+  temp_per_ambient: 0.81
+  temp_per_gpu_w: 0.158
+  temp_sd: 1.7
+  fan_base: 4340                  # ventoinha plana até ~1000 W de nó
+  fan_knee_w: 1000
+  fan_per_w_above_knee: 5.0
+  fan_sd: 80
+  crac_b0: 13.3                   # compressor ≈ 13,3 + 0,22 × temp. externa (sd 9)
+  crac_per_outside: 0.22
+  crac_sd: 9
+  load_b0: 0.6                    # load_one ≈ 0,6 + 1,33 × cpu_util
+  load_per_cpu: 1.33
 
 # Ruído de sensor (desvio-padrão relativo) aplicado DEPOIS de calcular o rótulo.
 noise:
-  sensor_rel_sigma: 0.10
+  sensor_rel_sigma: 0.08
   missing_rate: 0.05
   missing_columns: [gpu_temp_c, fan_speed, carbon_intensity_gco2_kwh, cpu_util_pct, crac_compressor_pct]
   outlier_rate: 0.04
 
 # Limiares do índice de risco (mesmos para sintético e real).
 risk:
-  p_idle_high_w: 600              # R1: nó sem job consumindo acima disso
+  p_idle_high_w: 550              # R1: nó sem job acima disso (ocioso real: p90 = 501 W)
   gpu_idle_util_pct: 15           # R2: GPU reservada com utilização máxima abaixo disso
   failed_min_h: 1                 # R3: job falho com pelo menos 1 h
   failed_long_h: 4                # R3: a partir daqui vale 3 pontos
-  power_no_work_ratio: 0.35       # R4: potência média da GPU / TDP
-  power_no_work_util: 20          # R4: utilização máxima abaixo disso
-  hot_no_work_temp_c: 75          # R4b
+  power_no_work_ratio: 0.25       # R4: GPU > 75 W (repouso real ~41 W)
+  power_no_work_util: 15          # R4: utilização máxima abaixo disso
+  hot_no_work_temp_c: 60          # R4b: ~p90 da temperatura real de GPU (58 °C)
   hot_no_work_util: 30            # R4b
-  fan_high: 8500                  # R5: ~percentil 90 da ventoinha
+  fan_high: 5000                  # R5: ~p93 da ventoinha real
   fan_low_cpu: 20                 # R5
   fan_low_gpu: 30                 # R5
-  carbon_high: 320                # R6: ~percentil 75 da intensidade de carbono
-  energy_high_kwh: 1.3            # R6: ~percentil 75 da energia do nó
+  carbon_high: 320                # R6: ~p75 da intensidade de carbono (sem dado real ainda)
+  energy_high_kwh: 0.8            # R6: ~p75 da energia real do nó (0,78 kWh)
   stalled_cpu: 10                 # R7
   stalled_gpu: 10                 # R7
   moderate_min: 2                 # score >= 2 -> moderate
