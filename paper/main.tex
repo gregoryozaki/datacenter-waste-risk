@@ -1,0 +1,227 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+\begin{document}
+
+\title{Sim-to-Real Classification of Energy-Waste Risk in GPU Datacenter Nodes: Training on Calibrated Synthetic Telemetry, Testing on the Marconi100 Supercomputer}
+
+\author{
+\IEEEauthorblockN{Gregory Gabriel Ozaki Coelho, Severino Alexandrino de Souza Neto, Wamberson Pacheco Ara\'ujo,\\
+Brayner Santana Brito, Ana Paula Guimar\~aes Xavier, Gabriel Batista dos Santos,\\
+Kaio Sobral Moreira, Gustavo Pinheiro de Souza}
+\IEEEauthorblockA{\textit{Institute of Exact Sciences and Technology (ICET), Federal University of Amazonas (UFAM)}\\ Itacoatiara, AM, Brazil\\
+\{gregory.coelho, severino.souza, wamberson.araujo, brayner.brito, ana.xavier,\\ gabriel-batista.santos, kaio.moreira, gustavo.pinheiro\}@ufam.edu.br}
+}
+
+\maketitle
+
+\begin{abstract}
+GPU datacenters that serve artificial intelligence (AI) workloads waste a significant share of their energy on reserved but idle accelerators, nodes powered without jobs, and jobs that fail after hours of computation. Detecting this waste with supervised learning is hindered by the absence of labeled telemetry. This paper proposes a sim-to-real pipeline in which classifiers are trained exclusively on synthetic node-hour telemetry and then deployed, without any retraining, on 678,752 real node-hours of the Marconi100 (M100) supercomputer. The synthetic generator samples latent operating scenarios and produces sensor readings through physical relations fitted by regression on M100 data; a transparent point-based risk index labels each node-hour as low, moderate or high risk. Tree ensembles transfer well: a Random Forest trained on 10,000 synthetic instances reaches a macro-F1 of 0.938 and recalls 91.3\% of the high-risk node-hours on the real system, whereas logistic regression collapses from 0.823 to 0.470. The synthetic-trained model attains 95\% of the macro-F1 of the same model trained on real labels. Permutation importance, SHAP and group ablation show that GPU utilization and scheduler information carry almost all the predictive signal on real data, while cooling and CPU signals that matter in simulation become irrelevant, exposing the residual simulation gap. A node $\times$ hour digital-twin view and a what-if analysis indicate that capping the idle reserved GPUs flagged by the model would recover about 5\,MWh per month. The approach provides a reproducible building block for energy-aware digital twins of AI infrastructure.
+\end{abstract}
+
+\begin{IEEEkeywords}
+digital twin, synthetic data, sim-to-real, energy efficiency, GPU datacenter, explainable AI, Industry 4.0
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+Datacenters are a fast-growing industrial energy consumer, and AI workloads are the main driver of their recent growth~\cite{masanet2020,shehabi2024}. Training and serving deep learning models relies on GPU clusters whose utilization is notoriously uneven: production traces show long periods in which accelerators are allocated to jobs but barely used, and a large fraction of jobs that terminate unsuccessfully after consuming hours of GPU time~\cite{jeon2019,hu2021,weng2022}. Each of these situations converts electricity into heat without useful output, and their cost grows with the carbon intensity of the grid~\cite{strubell2019,patterson2021}.
+
+Operators already collect fine-grained telemetry from power meters, GPUs, cooling units and the batch scheduler~\cite{borghesi2023}. Turning this telemetry into an automatic, explainable \emph{waste-risk} signal is a natural function for a digital twin of the facility~\cite{tao2019}. However, supervised learning requires labeled examples, and no public dataset annotates node-hours as wasteful. Labeling real telemetry by hand is impractical at the scale of hundreds of thousands of node-hours.
+
+This paper investigates whether a classifier trained \emph{only on synthetic data} can recognize energy-waste risk in a real supercomputer. The main contributions are:
+\begin{enumerate}
+\item A reproducible synthetic generator of node-hour telemetry for GPU nodes, driven by eight latent operating scenarios and by physical relations calibrated by regression on real M100 data, with sensor noise, missing values, outliers and control attributes.
+\item A transparent point-based risk index that labels synthetic and real data with exactly the same rules and thresholds.
+\item A sim-to-real evaluation of five classifiers on 678,752 real node-hours, showing that tree ensembles transfer with no loss in macro-F1 while a linear model fails.
+\item An explainability study (MDI, permutation importance, SHAP and sensor-group ablation) that identifies which sensors carry the signal on the real system and where the simulation still deviates from reality.
+\item A digital-twin view of the fleet (node $\times$ hour risk map) and a what-if analysis of the energy, emissions and cost that operators could recover by acting on the model's alerts.
+\end{enumerate}
+
+\section{Related Work}
+
+\textit{GPU cluster characterization.} Analyses of multi-tenant GPU clusters at Microsoft~\cite{jeon2019}, SenseTime~\cite{hu2021} and Alibaba~\cite{weng2022} report low average GPU utilization, frequent job failures and strong heterogeneity, which motivates waste detection but does not provide per-node labels.
+
+\textit{HPC monitoring and anomaly detection.} The M100 ExaData dataset~\cite{borghesi2023} publishes holistic telemetry of the CINECA Marconi100 system, and unsupervised autoencoders have been used to flag anomalous node states in HPC~\cite{borghesi2019}. Anomalies, however, are not necessarily wasteful, and unsupervised scores are hard to interpret for operators.
+
+\textit{Synthetic data and sim-to-real transfer.} Training on simulation and deploying on reality is established in robotics, where randomizing simulator parameters improves transfer~\cite{tobin2017}. The underlying problem is dataset shift~\cite{quionero2009}. In industrial digital twins, simulation models are routinely used to complement scarce field data~\cite{tao2019}.
+
+\textit{Explainability.} SHAP values~\cite{lundberg2017,lundberg2020} and model-agnostic permutation importance~\cite{fisher2019} are standard tools to explain tree ensembles~\cite{breiman2001,chen2016}. This work uses them to compare what a model learns in simulation with what it relies on in the field.
+
+\section{Data and Methodology}
+
+\subsection{Real Telemetry: Marconi100}
+
+M100 comprises 980 compute nodes, each with two IBM POWER9 CPUs and four NVIDIA V100 GPUs (300\,W TDP). The month of June 2022 of M100 ExaData~\cite{borghesi2023} was used. Node power, inlet (ambient) temperature and fan speed come from IPMI; GPU utilization, power, power cap, temperature and memory, CPU idle time and load come from Ganglia; room cooling (CRAC compressor utilization) comes from the Vertiv units; outside temperature comes from a weather service; job allocation, number of GPUs and final job state come from the Slurm job table. Every metric was aggregated per node and per hour (mean and maximum), and the four GPUs were combined by their mean and, for utilization, also by their maximum. The result has 678,752 node-hours (980 nodes $\times$ 695 hours), 425,177 jobs and 20 attributes. GPU metrics are missing in 26.6\% of the node-hours due to monitoring gaps; grid carbon intensity was not available.
+
+\subsection{Risk Index}
+
+Each node-hour receives points from the rules in Table~\ref{tab:rules}; the class is \emph{low} for a score $\le 1$, \emph{moderate} for 2--3 and \emph{high} for $\ge 4$. No single rule yields \emph{high}, so the class always depends on a combination of symptoms. A rule whose inputs are missing does not fire. Thresholds were set from the percentiles of the real data (e.g., the 90th percentile of idle node power is 501\,W and that of GPU temperature is 58\,$^\circ$C). The same code labels synthetic and real data.
+
+\begin{table}[t]
+\centering
+\caption{Point-based energy-waste risk index ($u_{\max}$: maximum GPU utilization among the four GPUs, \%)}
+\label{tab:rules}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}llc@{}}
+\toprule
+Rule & Condition & Pts \\
+\midrule
+R1 Idle but powered & no job and node power $>550$\,W & 2 \\
+R2 Reserved idle GPU & GPUs allocated and $u_{\max}<15$ & 2 \\
+R3 Failed job & job failed after $\ge1$\,h ($\ge4$\,h: 3 pts) & 2/3 \\
+R4 Power without work & GPU power $>75$\,W and $u_{\max}<15$ & 1 \\
+R4b Heat without work & GPU temp.\ $>60\,^\circ$C and $u_{\max}<30$ & 1 \\
+R5 Fan without load & fan $>5000$\,rpm, CPU $<20$, $u_{\max}<30$ & 1 \\
+R6 Dirty energy & carbon $>320$\,g/kWh and energy $>0.8$\,kWh & 1 \\
+R7 Allocated and stalled & job allocated, CPU $<10$, $u_{\max}<10$ & 1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Synthetic Generator}
+
+The generator draws, for each instance, one of eight latent scenarios with fixed probabilities: efficient training (0.27), light inference (0.17), CPU-only (0.05), idle and unallocated (0.06), idle but powered (0.07), allocated but idle (0.18), failed job (0.14) and thermal anomaly (0.06). The scenario sets the number of allocated GPUs, utilization, CPU load, memory use and failure attributes; it is kept only for auditing and is never used as a feature. Sensor values are then derived from physical relations fitted by least squares on the real node-hours:
+\begin{align}
+P_{\text{gpu}} &\approx P_{\text{idle}} + k\,u, \quad k \sim \mathcal{U}(1.3,1.7)\ \text{W}/\%,\\
+P_{\text{node}} &\approx 269 + 4.0\,P_{\text{gpu}} + 3.3\,u_{\text{cpu}},\\
+T_{\text{gpu}} &\approx 13.3 + 0.81\,T_{\text{amb}} + 0.158\,P_{\text{gpu}},
+\end{align}
+with $P_{\text{idle}}\in[38,48]$\,W, a power cap of 300\,W (96.5\%) or 150\,W, a fan speed that stays flat at about 4,340\,rpm until the node draws 1\,kW, CRAC utilization proportional to outside temperature, and load proportional to CPU utilization. Labels are computed on the noise-free values; afterwards, Gaussian sensor noise (8\% relative), 5\% missing values, 4\% interpretable outliers and three random control attributes are added. With 10,000 instances and seed 42 the class distribution is 59.8/26.0/14.2\% (low/moderate/high). A depth-1 tree reaches only 0.667 accuracy, the control attributes account for 1.7\% of the MDI, and the output is bit-identical across runs.
+
+\subsection{Models and Protocol}
+
+Five classifiers were evaluated with scikit-learn~\cite{pedregosa2011} and XGBoost~\cite{chen2016}: a decision tree (depth 8), logistic regression, Random Forest (300 trees)~\cite{breiman2001}, histogram gradient boosting and XGBoost. Missing values are imputed by the median with missing-value indicators, except for the two boosting models, which handle them natively. Only the 20 attributes available in both domains are used (carbon intensity and the control attributes are excluded). Each model is first assessed by repeated stratified 5-fold cross-validation (3 repetitions) on the synthetic data, then retrained on all synthetic instances and applied to every real node-hour. Since the real classes are highly imbalanced, macro-F1 and balanced accuracy are reported. As an upper bound, the same Random Forest is also trained on 100,000 real node-hours from 80\% of the nodes and compared with the synthetic-trained model on the remaining 196 unseen nodes. Explainability uses MDI, permutation importance (5 repetitions, macro-F1 scoring) on a synthetic hold-out (20\%) and on a stratified sample of 50,000 real node-hours containing all high-risk cases, TreeSHAP for the \emph{high} class, and an ablation that retrains the model without each sensor group.
+
+\section{Results}
+
+\subsection{Distribution Shift}
+
+Table~\ref{tab:shift} compares synthetic and real data. Medians are close after calibration, but the Kolmogorov--Smirnov statistic reveals residual shift, largest for fan speed (0.37) and CPU utilization (0.37): the M100 fan is almost constant, whereas sensor noise spreads it in simulation. The class prior also differs on purpose: the generator over-represents wasteful scenarios so that the \emph{high} class has enough examples (14.2\% vs.\ 0.9\% in the real system). On the real data, R2 (16.5\%) and R7 (8.8\%) are the most frequent rules; R4b and R6 never fire, the latter because carbon data are missing.
+
+\begin{table}[t]
+\centering
+\caption{Synthetic vs.\ real M100 (June 2022): medians and two-sample Kolmogorov--Smirnov statistic (KS)}
+\label{tab:shift}
+\footnotesize
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Attribute & Synthetic & Real & KS \\
+\midrule
+Node power (W) & 690 & 622 & 0.14 \\
+GPU power (W) & 96.5 & 75.3 & 0.17 \\
+Max.\ GPU utilization (\%) & 26.9 & 24.0 & 0.15 \\
+GPU temperature ($^\circ$C) & 48.9 & 43.8 & 0.22 \\
+Ambient temperature ($^\circ$C) & 22.6 & 22.7 & 0.13 \\
+CRAC compressor (\%) & 18.6 & 17.8 & 0.07 \\
+Fan speed (rpm) & 4425 & 4353 & 0.37 \\
+CPU utilization (\%) & 7.1 & 3.2 & 0.37 \\
+\midrule
+Classes low/mod./high (\%) & 59.8/26.0/14.2 & 79.5/19.6/0.9 & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Sim-to-Real Transfer}
+
+Table~\ref{tab:transfer} summarizes the results. All tree-based models keep their synthetic performance on the real system; Random Forest and XGBoost even score slightly higher, because the real data are dominated by unambiguous low-risk node-hours. Random Forest obtains the best macro-F1 (0.938) and an F1 of 0.928 for the \emph{high} class, recovering 5,499 of the 6,023 high-risk node-hours while predicting \emph{high} for no truly low-risk node-hour. Most errors are moderate node-hours predicted as low (16,413). Restricting the evaluation to node-hours with complete GPU telemetry changes the scores by less than 0.01 for tree ensembles. Logistic regression, in contrast, drops from 0.823 to 0.470: its linear decision boundary extrapolates poorly under shifted marginals and under the different missing-value pattern of the real data, while trees, which split on thresholds, are robust to such shifts.
+
+The upper bound quantifies the cost of not having real labels. On the 196 held-out nodes (135,801 node-hours), the Random Forest trained on real data reaches a macro-F1 of 0.985 and an F1 of 0.956 for \emph{high}; the synthetic-trained model reaches 0.935 and 0.933, i.e., it recovers 95\% of the attainable macro-F1 and 98\% of the attainable high-class F1 using 10$\times$ fewer and entirely synthetic training instances.
+
+A closer look at the residual errors is informative. Of the 10,325 real node-hours that trigger R1 (no job in the scheduler record but node power above 550\,W), 98\% are predicted \emph{low}. Where GPU telemetry exists, these node-hours have a median maximum GPU utilization of 34\%, which is inconsistent with an idle node and points to gaps in the job-to-node mapping rather than to waste. The model, trained only on physically consistent scenarios, implicitly refuses these contradictory labels, which shows that disagreement between the learned model and the rule set can be used to flag data-quality problems.
+
+\begin{table}[t]
+\centering
+\caption{Macro-F1 in synthetic cross-validation (5$\times$3, mean $\pm$ std) and when the synthetic-trained model is applied to all 678,752 real node-hours. Rec$_{h}$: recall of the high class on real data}
+\label{tab:transfer}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Model & Synthetic CV & Real & Bal.\ acc. & Rec$_{h}$ \\
+\midrule
+Decision tree & 0.916 $\pm$ 0.007 & 0.876 & 0.911 & 0.868 \\
+Logistic regression & 0.823 $\pm$ 0.009 & 0.470 & 0.711 & 0.879 \\
+Random Forest & 0.924 $\pm$ 0.008 & \textbf{0.938} & 0.925 & 0.913 \\
+Hist.\ gradient boosting & 0.927 $\pm$ 0.008 & 0.909 & 0.907 & 0.869 \\
+XGBoost & 0.927 $\pm$ 0.009 & 0.930 & \textbf{0.934} & \textbf{0.916} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{What the Model Relies On}
+
+Permutation importance on the real data is concentrated in three attributes: maximum GPU utilization (drop of 0.469 in macro-F1), failed-job runtime (0.391) and the failed-job flag (0.034); these are also the top three in simulation. The Spearman correlation between synthetic and real permutation rankings is, however, only 0.48. Fan speed and CPU utilization are the 3rd and 5th most important attributes in simulation but are irrelevant on M100, which matches the shift identified in Table~\ref{tab:shift}. MDI ranks power-related attributes higher than permutation does, a known bias of impurity-based importance toward continuous, correlated features.
+
+The SHAP summary for the \emph{high} class on real node-hours (Fig.~\ref{fig:shap}) confirms the physical reading: low GPU utilization, long failed jobs and allocated GPUs push predictions toward \emph{high}, while high CPU utilization and load pull them away.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.92\columnwidth]{figures/shap_high_real.png}
+\caption{SHAP values of the Random Forest for the high-risk class on 500 real M100 node-hours (12 most important attributes).}
+\label{fig:shap}
+\end{figure}
+
+The group ablation (Fig.~\ref{fig:ablation}) makes the operational message explicit. Removing scheduler information costs 0.41 of macro-F1 on real data (0.12 in simulation), and removing GPU telemetry costs 0.29 (0.22). Removing node power, CPU or cooling and environment sensors does not reduce real performance at all, although cooling sensors help in simulation ($-0.04$). Hence, on this system, a waste-risk monitor needs only GPU counters and the job table, two data sources that every GPU cluster already exposes.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.92\columnwidth]{figures/ablation_groups.png}
+\caption{Change in macro-F1 when each sensor group is removed and the Random Forest is retrained.}
+\label{fig:ablation}
+\end{figure}
+
+\subsection{Digital-Twin View and What-If Analysis}
+
+Applying the synthetic-trained model to every node-hour yields the fleet map of Fig.~\ref{fig:twin}. Risk is persistent rather than random: it forms horizontal bands of consecutive hours on the same node, typical of long jobs holding idle GPUs, and 779 of the 980 nodes have at least one predicted high-risk hour. In a typical hour 19\% of the fleet is at moderate or high risk (95th percentile: 29\%).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\columnwidth]{figures/digital_twin_heatmap.png}
+\caption{Digital-twin view of M100 in June 2022: risk predicted by the synthetic-trained Random Forest for each node (rows, sorted by number of risky hours) and hour (columns).}
+\label{fig:twin}
+\end{figure}
+
+In June 2022 the 980 nodes consumed 448.8\,MWh (node-level IPMI power, excluding cooling); node-hours labeled moderate and high account for 16.0\% and 0.7\% of it. To estimate what is actually recoverable, two conservative actions were simulated only on node-hours flagged by the model (Table~\ref{tab:whatif}): capping reserved GPUs with maximum utilization below 15\% to their idle power (41\,W, the M100 median), and returning unallocated nodes to the median idle power (421\,W). GPU capping dominates, recovering 5.0\,MWh per month (1.1\% of the node energy) over 107,019 node-hours; with illustrative factors of 0.30\,kgCO$_2$/kWh and 0.20\,EUR/kWh this corresponds to about 1.5\,tCO$_2$ and 1,000\,EUR per month, or roughly 18\,tCO$_2$ and 12,000\,EUR per year, before counting the associated cooling energy.
+
+\begin{table}[t]
+\centering
+\caption{What-if savings in June 2022 on node-hours flagged moderate/high by the synthetic-trained model (illustrative 0.30\,kgCO$_2$/kWh and 0.20\,EUR/kWh)}
+\label{tab:whatif}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Action & Node-h & kWh & tCO$_2$ & EUR \\
+\midrule
+Cap idle reserved GPUs & 107,019 & 5,010 & 1.50 & 1,002 \\
+Unallocated node to idle baseline & 299 & 46 & 0.01 & 9 \\
+\midrule
+Total & 107,318 & 5,056 & 1.52 & 1,011 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Discussion and Limitations}
+
+The main threat to validity is that real labels are produced by the same rule-based index used in simulation. The results therefore show that a model trained on calibrated synthetic data reproduces the expert criterion on real telemetry despite distribution shift and missing data; they do not prove that every flagged node-hour is truly wasteful. Validation against an independent ground truth, such as the energy actually consumed by failed jobs or operator annotations, is left for future work. The what-if figures are estimates: they assume that capping does not delay the jobs and ignore cooling savings. Second, only one month of one system was analyzed; other months of M100 and other clusters should be tested. Third, the rules R4b and R6 never fire on M100 (no carbon data), so their contribution could not be assessed. Finally, the interpretability analysis suggests a concrete way to close the simulation gap: modeling the near-constant fan regime and the very low CPU load of GPU jobs, which are the attributes whose importance diverges most.
+
+From the digital-twin perspective, the pipeline is lightweight: the generator, the risk index and the classifier run in minutes on a laptop, and the thresholds and physical coefficients live in a single configuration file that can be recalibrated for another facility from its own percentiles.
+
+\section{Conclusion}
+
+This paper showed that energy-waste risk in GPU datacenter nodes can be learned from physics-calibrated synthetic telemetry and transferred, without retraining, to a real supercomputer. On 678,752 M100 node-hours, a Random Forest trained on 10,000 synthetic instances reached a macro-F1 of 0.938 and a high-risk recall of 0.913, while logistic regression failed under the same shift. Explainability and ablation revealed that GPU utilization and scheduler data carry the signal, and pointed to the fan and CPU models as the remaining simulation gaps. The synthetic-trained model reached 95\% of the macro-F1 of a model trained on real labels, and its fleet-level view identified about 5\,MWh per month recoverable by capping idle reserved GPUs. Future work will add an independent waste label, hourly carbon-intensity data, next-hour risk forecasting, natural-language explanations for operators, more months and systems, and the integration of the classifier into a real-time digital twin. The generator and analysis code are available from the authors upon request.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}
