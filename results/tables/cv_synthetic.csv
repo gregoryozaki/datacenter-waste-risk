@@ -1,0 +1,6 @@
+model,accuracy_mean,macro_f1_mean,balanced_acc_mean,accuracy_std,macro_f1_std,balanced_acc_std
+DecisionTree,0.9435,0.9157,0.9147,0.004,0.007,0.0082
+LogisticRegression,0.8789,0.8228,0.8193,0.006,0.0088,0.0088
+RandomForest,0.9513,0.9244,0.9181,0.0047,0.0082,0.0091
+HistGradientBoosting,0.9517,0.927,0.9245,0.0046,0.0076,0.0079
+XGBoost,0.9512,0.9266,0.9242,0.0051,0.0085,0.0092
