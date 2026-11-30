@@ -1,13 +1,12 @@
 # Especificação do Gerador Sintético
 
-Projeto: classificação do risco de desperdício energético em nós de datacenter de IA (ICIT 2027, SS7).\
-Responsável pelo gerador: Severino.
-Responsável pelos dados reais (M100): Gregory.
+Projeto: classificação do risco de desperdício energético em nós de datacenter de IA (ICIT 2027, SS7).
+Responsável pelo gerador: Severino. Uma primeira versão já está em `src/generator/`, para ele revisar e ajustar. Responsável pelos dados reais (M100): Gregory.
 
-## 1. Contexto
+## 1. Contexto em 1 minuto
 
 - Queremos treinar um classificador **só com dados sintéticos** e testá-lo em **telemetria real** do supercomputador Marconi100 (M100, CINECA, ExaData, **mês 22-06**, Zenodo 7590555).
-- Por isso o sintético **só pode usar atributos que existem no M100**.
+- Por isso o sintético **só pode usar atributos que existem no M100**. Nada de WUE, batch_size, epochs etc.
 - Cada linha = **um nó de computação durante uma hora**. Um nó do M100 tem 2 CPUs IBM POWER9 e **4 GPUs NVIDIA V100** (TDP 300 W cada).
 - O rótulo (`risk_level`: `low`, `moderate`, `high`) é calculado por uma **fórmula de pontos** (seção 4), a mesma que será aplicada aos dados reais.
 - Diferente do SACI, **nada é gerado por LLM**: tudo sai de um script Python com semente fixa, reprodutível.
@@ -51,7 +50,7 @@ Responsável pelos dados reais (M100): Gregory.
 | `risk_score` | int | 0–11 | fórmula |
 | `risk_level` | categórico | low / moderate / high | fórmula |
 
-(*) Unidades a confirmar com os dados reais. Por isso **toda faixa fica no `config.yaml`**: assim que a medição das faixas do M100 finalizar (percentis 1–99), basta atualizar o YAML e regerar.
+(*) Unidades a confirmar com os dados reais. Por isso **toda faixa fica no `config.yaml`**: assim que o Gregory medir as faixas do M100 (percentis 1–99), basta atualizar o YAML e regerar.
 
 ## 4. Fórmula do rótulo (índice de risco)
 
@@ -113,7 +112,7 @@ Regras importantes:
 
 ## 7. Stack
 
-Python 3.11+, `numpy`, `pandas`, `pyyaml`. Saída em CSV.
+Python 3.11+, `numpy`, `pandas`, `pyyaml`. Saída em CSV (sem ARFF, sem Weka).
 
 ## 8. Primeira versão implementada (30/11)
 
@@ -121,3 +120,12 @@ Python 3.11+, `numpy`, `pandas`, `pyyaml`. Saída em CSV.
 - Resultado com `--n 10000 --seed 42`: 48,7% low / 32,8% moderate / 18,5% high; ~5% de faltantes nas colunas previstas.
 - Checagens: CSV idêntico em duas execuções (sha256 `eefc76e8857b`); Random Forest (5-fold) com acurácia 0,959 e Macro-F1 0,944; melhor atributo isolado (árvore de 1 nível) com 0,61; atributos de controle somam 0,012 de importância.
 - Limiares absolutos (8500 de ventoinha, 1,3 kWh, 320 gCO2/kWh) foram calibrados no próprio sintético e **precisam ser revistos com o M100 real**.
+
+## 9. Versão 2: calibrada no M100 22-06 (30/11)
+
+- Física (`physics` no `config.yaml`) ajustada por regressão nos 678.752 nó-horas reais: `gpu_power ≈ 47 + 1,49·util`; `node_power ≈ 269 + 4,0·gpu_power + 3,3·cpu`; `gpu_temp ≈ 13,3 + 0,81·ambient + 0,158·gpu_power`; ventoinha plana (~4340) até ~1000 W de nó; `crac ≈ 13,3 + 0,22·outside`; `load_one ≈ 0,6 + 1,33·cpu`.
+- Power cap 300 W (96,5%) ou 150 W; CPU baixa nos cenários de GPU (mediana real 3%).
+- Limiares revistos com os percentis reais: R1 550 W, R4 razão 0,25 e util 15, R4b 60 °C, R5 ventoinha 5000, R6 0,8 kWh (carbono ainda sem dado real).
+- Resultado (`--n 10000 --seed 42`): 59,8% low / 26,0% moderate / 14,2% high; sha256 `bc630d105e16` (idêntico em duas execuções).
+- Checagens: RF 5-fold acurácia 0,952, Macro-F1 0,926; OneR 0,667; controles 0,017.
+- No real (mesmos limiares): 79,5% low / 19,6% moderate / 0,9% high. A diferença de prevalência é proposital (o sintético precisa de exemplos de `high`) e entra no artigo como mudança de distribuição.

@@ -45,28 +45,28 @@ def scenario_load(rng, sc, n):
 
     if sc == "training_efficient":
         g[:] = rng.choice([4, 2], n, p=[0.85, 0.15]); util = u(rng, 65, 100, n)
-        cpu = u(rng, 25, 90, n); mem = u(rng, 40, 95, n)
+        cpu = u(rng, 1, 20, n); mem = u(rng, 30, 95, n)
     elif sc == "inference_light":
-        g[:] = rng.choice([1, 2], n); util = u(rng, 20, 60, n)
-        cpu = u(rng, 8, 40, n); mem = u(rng, 15, 60, n)
+        g[:] = rng.choice([4, 2, 1], n, p=[0.6, 0.2, 0.2]); util = u(rng, 15, 60, n)
+        cpu = u(rng, 1, 12, n); mem = u(rng, 5, 60, n)
     elif sc == "cpu_only":
-        g[:] = 0; util = np.zeros(n); cpu = u(rng, 45, 100, n); mem = u(rng, 0, 2, n)
+        g[:] = 0; util = np.zeros(n); cpu = u(rng, 30, 100, n); mem = u(rng, 0, 2, n)
     elif sc == "idle_unallocated":
-        g[:] = 0; alloc[:] = 0; cpu = u(rng, 0, 4, n); mem = u(rng, 0, 2, n)
+        g[:] = 0; alloc[:] = 0; cpu = u(rng, 0, 3, n); mem = u(rng, 0, 2, n)
     elif sc == "idle_powered":
         g[:] = 0; alloc[:] = 0; cpu = u(rng, 0, 6, n); mem = u(rng, 0, 5, n)
-        stuck_power = u(rng, 0.20, 0.55, n)          # GPUs presas em P-state alto
+        stuck_power = u(rng, 0.10, 0.35, n)          # GPUs presas em P-state alto
     elif sc == "allocated_but_idle":
-        g[:] = rng.choice([1, 2, 4], n, p=[0.2, 0.2, 0.6]); util = u(rng, 0, 14, n)
-        cpu = u(rng, 0, 14, n); mem = u(rng, 5, 60, n)  # memória presa por job parado
-        stuck_power = np.where(rng.random(n) < 0.7, u(rng, 0.15, 0.50, n), 0.0)
+        g[:] = rng.choice([1, 2, 4], n, p=[0.1, 0.1, 0.8]); util = u(rng, 0, 14, n)
+        cpu = u(rng, 0, 12, n); mem = u(rng, 2, 60, n)  # memória presa por job parado
+        stuck_power = np.where(rng.random(n) < 0.5, u(rng, 0.10, 0.35, n), 0.0)
     elif sc == "failed_job":
         base = rng.choice(["training_efficient", "inference_light", "allocated_but_idle"], n, p=[0.4, 0.25, 0.35])
         out = [scenario_load(rng, b, 1) for b in base]
         g, util, cpu, mem, alloc, stuck_power = (np.array([o[i][0] for o in out]) for i in range(6))
     elif sc == "thermal_anomaly":
-        g[:] = rng.choice([1, 2, 4], n); util = u(rng, 5, 35, n)
-        cpu = u(rng, 5, 50, n); mem = u(rng, 10, 70, n)
+        g[:] = rng.choice([1, 2, 4], n, p=[0.2, 0.2, 0.6]); util = u(rng, 5, 35, n)
+        cpu = u(rng, 1, 20, n); mem = u(rng, 10, 70, n)
     return g, util, cpu, mem, alloc, stuck_power
 
 
@@ -97,38 +97,42 @@ def generate(cfg, n, seed):
     # Potência de GPU por placa (média das 4).
     cap = rng.choice(hw["gpu_power_caps_w"], n, p=hw["gpu_power_cap_probs"])
     idle_w = u(rng, *hw["gpu_idle_w"], n)
-    active_w = idle_w + (cap - idle_w) * (util_alloc / 100) * u(rng, 0.85, 1.0, n)
+    ph = cfg["physics"]
+    active_w = idle_w + u(rng, *ph["gpu_w_per_util"], n) * util_alloc
     per_gpu_alloc = np.minimum(active_w + stuck * tdp, cap)
     per_gpu_free = idle_w + np.where(sc == "idle_powered", stuck * tdp, 0)
     gpu_power = (per_gpu_alloc * g + per_gpu_free * (ngpu - g)) / ngpu
 
     # Nó.
-    cpu_w = cpu / 100 * u(rng, *hw["cpu_max_w"], n)
-    node_power = u(rng, *hw["node_base_w"], n) + ngpu * gpu_power + cpu_w
+    cpu_w = ph["node_w_per_cpu_util"] * cpu
+    node_power = u(rng, *hw["node_base_w"], n) + ngpu * gpu_power + cpu_w + rng.normal(0, ph["node_w_sd"], n)
     node_power_max = node_power * u(rng, 1.02, 1.25, n)
     energy = node_power / 1000.0
 
     # Ambiente e térmica.
     outside = (env["outside_c"][0] + env["outside_c"][1]) / 2 + \
         (env["outside_c"][1] - env["outside_c"][0]) / 2 * day_cycle + rng.normal(0, 1.5, n)
-    ambient = np.clip(20 + 0.25 * (outside - 22) + rng.normal(0, 1.2, n), *env["ambient_c"])
-    crac = np.clip(15 + 3.0 * (outside - 16) + rng.normal(0, 6, n), 0, 100)
-    hot = np.where(sc == "thermal_anomaly", u(rng, 25, 40, n), 0.0)
+    ambient = np.clip(22.5 + 0.25 * (outside - 24.5) + rng.normal(0, 2.0, n), *env["ambient_c"])
+    crac = np.clip(ph["crac_b0"] + ph["crac_per_outside"] * outside + rng.normal(0, ph["crac_sd"], n), 0, 100)
+    hot = np.where(sc == "thermal_anomaly", u(rng, 12, 25, n), 0.0)
     # Ventilação mal ajustada: ventoinha alta sem carga (perfil travado no máximo).
     fan_extra = np.where(np.isin(sc, ["idle_powered", "thermal_anomaly"]) & (rng.random(n) < 0.6),
-                         u(rng, 2000, 4500, n), 0.0)
-    gpu_temp = ambient + 8 + 0.17 * gpu_power + hot + rng.normal(0, 2, n)
-    fan = 3000 + 3.5 * node_power + 60 * (ambient - 20) + 60 * hot + fan_extra + rng.normal(0, 300, n)
+                         u(rng, 600, 2200, n), 0.0)
+    gpu_temp = (ph["temp_b0"] + ph["temp_per_ambient"] * ambient + ph["temp_per_gpu_w"] * gpu_power + hot
+                + rng.normal(0, ph["temp_sd"], n))
+    # Ventoinha do M100: plana (~4340 rpm) até ~1000 W de nó, depois sobe.
+    fan = (ph["fan_base"] + ph["fan_per_w_above_knee"] * np.maximum(node_power - ph["fan_knee_w"], 0)
+           + 20 * hot + fan_extra + rng.normal(0, ph["fan_sd"], n))
 
     # Jobs.
     n_jobs = np.where(alloc == 1, 1 + rng.poisson(0.6, n), 0)
     job_failed = np.where(sc == "failed_job", 1, (rng.random(n) < 0.03) & (alloc == 1)).astype(int)
-    runtime = np.where(sc == "failed_job", np.clip(rng.lognormal(1.3, 0.9, n), 0.3, 24),
+    runtime = np.where(sc == "failed_job", np.clip(rng.lognormal(0.9, 1.2, n), 0.05, 24),
                        np.where(job_failed == 1, u(rng, 0.05, 1.5, n), 0.0))
 
     carbon = np.clip(np.mean(env["carbon_gco2_kwh"]) - 60 * np.sin((hour - 7) / 24 * 2 * np.pi)
                      + rng.normal(0, 20, n), *env["carbon_gco2_kwh"])
-    load_one = cpu / 100 * hw["cpu_threads"] * u(rng, 0.7, 1.1, n)
+    load_one = np.clip(ph["load_b0"] + ph["load_per_cpu"] * cpu + rng.normal(0, 3, n), 0, None)
 
     df = pd.DataFrame({
         "node_power_w": node_power, "node_power_max_w": node_power_max, "energy_kwh": energy,
@@ -166,7 +170,7 @@ def generate(cfg, n, seed):
     df.loc[spike, "node_power_max_w"] *= u(rng, 1.4, 1.9, spike.sum())
     heat = out & (kind == 1)
     df.loc[heat, "gpu_temp_c"] += u(rng, 8, 15, heat.sum())
-    df.loc[heat, "fan_speed"] += u(rng, 1500, 3000, heat.sum())
+    df.loc[heat, "fan_speed"] += u(rng, 500, 1500, heat.sum())
 
     # Faltantes.
     for c in nz["missing_columns"]:
