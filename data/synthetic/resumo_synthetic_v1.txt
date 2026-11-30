@@ -1,0 +1,52 @@
+Gerado s1.csv: 10000 linhas, semente 42, sha256 eefc76e8857b
+
+Classes:
+risk_level
+low         0.487
+moderate    0.328
+high        0.185
+
+Cenário x classe:
+risk_level          high   low  moderate
+scenario                                
+allocated_but_idle   442     0      1378
+cpu_only               0   593         6
+failed_job           642   105      1002
+idle_powered         744     0       650
+idle_unallocated       0   709         0
+inference_light        0   890         9
+thermal_anomaly       20   358       218
+training_efficient     0  2214        20
+
+Faltantes (%):
+gpu_temp_c                   4.8
+crac_compressor_pct          4.9
+fan_speed                    5.4
+cpu_util_pct                 4.8
+carbon_intensity_gco2_kwh    5.2
+
+Média por classe:
+risk_level                    high      low  moderate
+node_power_w                879.27   979.45    850.12
+node_power_max_w           1020.47  1132.00    984.89
+energy_kwh                    0.88     0.98      0.85
+gpu_power_w                 140.45   131.71    121.12
+gpu_power_ratio               0.47     0.44      0.40
+gpu_util_pct                  4.97    39.62     18.52
+gpu_util_max_pct              6.00    49.60     24.65
+gpu_mem_used_pct             21.32    42.13     34.12
+gpu_power_limit_w           287.12   285.26    285.06
+gpu_temp_c                   53.31    53.99     51.89
+ambient_temp_c               20.84    20.79     20.83
+outside_temp_c               25.00    24.88     25.10
+crac_compressor_pct          42.48    41.55     42.24
+fan_speed                  7582.79  6781.58   6433.43
+cpu_util_pct                  6.30    42.99     18.87
+load_one                      7.26    49.53     21.74
+node_allocated                0.60     0.85      0.80
+gpus_allocated                1.98     2.20      2.23
+n_jobs                        0.97     1.37      1.28
+job_failed                    0.36     0.04      0.33
+failed_job_runtime_h          2.03     0.02      1.67
+carbon_intensity_gco2_kwh   292.88   290.33    289.24
+risk_score                    4.46     0.12      2.67
