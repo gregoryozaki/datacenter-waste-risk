@@ -1,7 +1,7 @@
 # Especificação do Gerador Sintético
 
 Projeto: classificação do risco de desperdício energético em nós de datacenter de IA (ICIT 2027, SS7).\
-Responsável pelo gerador: Severino.\
+Responsável pelo gerador: Severino.
 Responsável pelos dados reais (M100): Gregory.
 
 ## 1. Contexto
@@ -29,6 +29,7 @@ Responsável pelos dados reais (M100): Gregory.
 | `energy_kwh` | float | node_power_w / 1000 (janela de 1 h) | derivado |
 | `gpu_power_w` | float | 25–300 W (média das 4 GPUs) | `ganglia_pub/Gpu{0-3}_power_usage` (*) |
 | `gpu_util_pct` | float | 0–100 (média das 4 GPUs) | `ganglia_pub/Gpu{0-3}_gpu_utilization` |
+| `gpu_util_max_pct` | float | 0–100 (máximo entre as 4 GPUs; usado nas regras, porque um job de 1 GPU a 60% tem média de só 15%) | idem |
 | `gpu_mem_used_pct` | float | 0–100 | `Gpu*_fb_used / Gpu*_fb_total` |
 | `gpu_power_limit_w` | float | 100–300 W (power cap) | `ganglia_pub/Gpu*_power_management_limit` |
 | `gpu_power_ratio` | float | gpu_power_w / 300, 0–1 | derivado |
@@ -50,7 +51,7 @@ Responsável pelos dados reais (M100): Gregory.
 | `risk_score` | int | 0–11 | fórmula |
 | `risk_level` | categórico | low / moderate / high | fórmula |
 
-(*) Unidades a confirmar com os dados reais. Por isso **toda faixa fica no `config.yaml`**: assim a medição das faixas do M100 finalizar (percentis 1–99), basta atualizar o YAML e regerar.
+(*) Unidades a confirmar com os dados reais. Por isso **toda faixa fica no `config.yaml`**: assim que a medição das faixas do M100 finalizar (percentis 1–99), basta atualizar o YAML e regerar.
 
 ## 4. Fórmula do rótulo (índice de risco)
 
@@ -59,13 +60,13 @@ Soma de pontos; cada regra usa limiares do `config.yaml`:
 | Regra | Condição | Pontos |
 |---|---|---|
 | R1 Ocioso ligado | `node_allocated == 0` **e** `node_power_w > P_idle_alto` (ex.: 600 W) | +2 |
-| R2 GPU reservada e ociosa | `gpus_allocated > 0` **e** `gpu_util_pct < 15` | +2 |
+| R2 GPU reservada e ociosa | `gpus_allocated > 0` **e** `gpu_util_max_pct < 15` | +2 |
 | R3 Job que falhou | `job_failed == 1` e `failed_job_runtime_h ≥ 1` | +2 (≥ 4 h: +3) |
-| R4 Potência sem trabalho | `gpu_power_ratio > 0.35` **e** `gpu_util_pct < 20` (GPU gastando energia sem processar) | +1 |
-| R4b Calor sem trabalho | `gpu_temp_c > 75` **e** `gpu_util_pct < 30` | +1 |
-| R5 Ventoinha sem carga | `fan_speed > p90` **e** `cpu_util_pct < 20` **e** `gpu_util_pct < 30` | +1 |
-| R6 Energia suja | `carbon_intensity_gco2_kwh > p75` **e** `energy_kwh > p75` | +1 |
-| R7 Nó alocado e parado | `node_allocated == 1` **e** `cpu_util_pct < 10` **e** `gpu_util_pct < 10` | +1 |
+| R4 Potência sem trabalho | `gpu_power_ratio > 0.35` **e** `gpu_util_max_pct < 20` (GPU gastando energia sem processar) | +1 |
+| R4b Calor sem trabalho | `gpu_temp_c > 75` **e** `gpu_util_max_pct < 30` | +1 |
+| R5 Ventoinha sem carga | `fan_speed > 8500` **e** `cpu_util_pct < 20` **e** `gpu_util_max_pct < 30` | +1 |
+| R6 Energia suja | `carbon_intensity_gco2_kwh > 320` **e** `energy_kwh > 1.3` | +1 |
+| R7 Nó alocado e parado | `node_allocated == 1` **e** `cpu_util_pct < 10` **e** `gpu_util_max_pct < 10` | +1 |
 
 Pontuação máxima: 13. Classe: `score ≤ 1 → low`, `2–3 → moderate`, `≥ 4 → high`.
 
@@ -113,3 +114,10 @@ Regras importantes:
 ## 7. Stack
 
 Python 3.11+, `numpy`, `pandas`, `pyyaml`. Saída em CSV.
+
+## 8. Primeira versão implementada (30/11)
+
+- `src/generator/generate.py`, `risk_index.py`, `config.yaml` seguem esta especificação.
+- Resultado com `--n 10000 --seed 42`: 48,7% low / 32,8% moderate / 18,5% high; ~5% de faltantes nas colunas previstas.
+- Checagens: CSV idêntico em duas execuções (sha256 `eefc76e8857b`); Random Forest (5-fold) com acurácia 0,959 e Macro-F1 0,944; melhor atributo isolado (árvore de 1 nível) com 0,61; atributos de controle somam 0,012 de importância.
+- Limiares absolutos (8500 de ventoinha, 1,3 kWh, 320 gCO2/kWh) foram calibrados no próprio sintético e **precisam ser revistos com o M100 real**.
