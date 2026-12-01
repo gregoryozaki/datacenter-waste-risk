@@ -1,0 +1,58 @@
+# Configuração do gerador sintético e do índice de risco.
+# Todas as faixas são iniciais: recalibrar com os percentis 1–99 do M100 (22-06).
+
+seed: 42
+n: 10000
+
+# Probabilidade de cada cenário operacional latente (soma = 1).
+scenarios:
+  training_efficient: 0.22
+  inference_light: 0.09
+  cpu_only: 0.06
+  idle_unallocated: 0.07
+  idle_powered: 0.14
+  allocated_but_idle: 0.18
+  failed_job: 0.18
+  thermal_anomaly: 0.06
+
+hardware:
+  n_gpus: 4
+  gpu_tdp_w: 300
+  gpu_idle_w: [35, 50]            # potência de uma V100 em repouso
+  gpu_power_caps_w: [300, 250, 200]
+  gpu_power_cap_probs: [0.80, 0.12, 0.08]
+  node_base_w: [250, 350]         # placa-mãe, memória, rede, ventoinhas mínimas
+  cpu_max_w: [250, 450]           # 2x POWER9 a 100%
+  cpu_threads: 128
+
+environment:
+  ambient_c: [18, 27]             # temperatura de entrada do ar no nó
+  outside_c: [16, 34]             # Bolonha, junho
+  carbon_gco2_kwh: [200, 380]     # rede italiana, com queda ao meio-dia (solar)
+
+# Ruído de sensor (desvio-padrão relativo) aplicado DEPOIS de calcular o rótulo.
+noise:
+  sensor_rel_sigma: 0.10
+  missing_rate: 0.05
+  missing_columns: [gpu_temp_c, fan_speed, carbon_intensity_gco2_kwh, cpu_util_pct, crac_compressor_pct]
+  outlier_rate: 0.04
+
+# Limiares do índice de risco (mesmos para sintético e real).
+risk:
+  p_idle_high_w: 600              # R1: nó sem job consumindo acima disso
+  gpu_idle_util_pct: 15           # R2: GPU reservada com utilização máxima abaixo disso
+  failed_min_h: 1                 # R3: job falho com pelo menos 1 h
+  failed_long_h: 4                # R3: a partir daqui vale 3 pontos
+  power_no_work_ratio: 0.35       # R4: potência média da GPU / TDP
+  power_no_work_util: 20          # R4: utilização máxima abaixo disso
+  hot_no_work_temp_c: 75          # R4b
+  hot_no_work_util: 30            # R4b
+  fan_high: 8500                  # R5: ~percentil 90 da ventoinha
+  fan_low_cpu: 20                 # R5
+  fan_low_gpu: 30                 # R5
+  carbon_high: 320                # R6: ~percentil 75 da intensidade de carbono
+  energy_high_kwh: 1.3            # R6: ~percentil 75 da energia do nó
+  stalled_cpu: 10                 # R7
+  stalled_gpu: 10                 # R7
+  moderate_min: 2                 # score >= 2 -> moderate
+  high_min: 4                     # score >= 4 -> high

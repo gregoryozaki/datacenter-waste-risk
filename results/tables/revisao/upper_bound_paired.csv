@@ -1,0 +1,2 @@
+test_nodes,macro_f1_real_trained,macro_f1_synthetic,difference,difference_ci_low,difference_ci_high,ratio,ratio_ci_low,ratio_ci_high,real_june_model_on_july,synthetic_model_on_july
+196,0.9847,0.9351,0.0496,0.0417,0.0612,0.9496,0.9378,0.9577,0.9819,0.954

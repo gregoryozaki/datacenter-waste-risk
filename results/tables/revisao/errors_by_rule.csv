@@ -1,0 +1,3 @@
+month,moderate_to_low_errors,errors_without_gpu_metrics_pct,R1_idle_powered_in_errors_pct,R1_idle_powered_rate_all_pct,R2_gpu_reserved_idle_in_errors_pct,R2_gpu_reserved_idle_rate_all_pct,R3_failed_job_in_errors_pct,R3_failed_job_rate_all_pct,R4_power_no_work_in_errors_pct,R4_power_no_work_rate_all_pct,R4b_hot_no_work_in_errors_pct,R4b_hot_no_work_rate_all_pct,R5_fan_no_load_in_errors_pct,R5_fan_no_load_rate_all_pct,R6_dirty_energy_in_errors_pct,R6_dirty_energy_rate_all_pct,R7_allocated_stalled_in_errors_pct,R7_allocated_stalled_rate_all_pct
+june,16413,26.357,61.658,1.521,31.335,16.525,0.183,3.106,0.0,0.172,0.0,0.0,8.128,0.775,0.0,0.0,6.836,8.839
+july,11581,7.245,36.413,0.693,61.195,18.817,1.813,3.156,0.0,0.454,0.0,0.0,0.976,1.028,0.0,0.0,0.587,12.242

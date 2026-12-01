@@ -1,0 +1,3 @@
+model,n_train,n_test,test_nodes,macro_f1,balanced_acc,f1_high
+Trained on real M100 (upper bound),100000,135801,196,0.9847,0.9731,0.9561
+Trained on synthetic only,10000,135801,196,0.9351,0.9217,0.9328

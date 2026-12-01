@@ -1,0 +1,4 @@
+action,node_hours,kwh,share_of_month_pct,tco2,eur
+Cap idle reserved GPUs to idle power,107019,5009.62,1.12,1.5,1001.92
+Return unallocated nodes to idle baseline,299,46.37,0.01,0.01,9.27
+Total,107318,5056.0,1.13,1.52,1011.2

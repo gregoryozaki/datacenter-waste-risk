@@ -1,0 +1,10 @@
+scenario,rules,rules_median_fallback,rules_physics_fallback,rf_synthetic,rf_synthetic_without_group
+Complete telemetry,1.0,0.9991,0.9991,0.9538,
+GPU telemetry lost,0.3606,0.3718,0.8121,0.3441,0.7414
+Scheduler (jobs) lost,0.2851,0.6249,0.6231,0.5684,0.5007
+Node IPMI lost,0.9779,0.9293,0.983,0.9441,0.9544
+GPU power lost only,0.9962,0.5703,0.9338,0.5564,0.9211
+GPU utilization lost only,0.3606,0.3544,0.8561,0.343,0.6405
+Sensor noise 5%,0.9644,,,0.9437,
+Sensor noise 10%,0.8421,,,0.9163,
+Sensor noise 20%,0.6943,,,0.8275,

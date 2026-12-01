@@ -1,0 +1,22 @@
+data/raw/*
+data/interim/*
+!data/**/.gitkeep
+__pycache__/
+.ipynb_checkpoints/
+*.tar
+*.tar.gz
+.venv/
+data/raw/
+data/interim/
+__pycache__/
+# LaTeX
+paper/*.aux
+paper/*.bbl
+paper/*.blg
+paper/*.fdb_latexmk
+paper/*.fls
+paper/*.log
+paper/*.out
+paper/*.synctex.gz
+paper/*.xdv
+paper/main.pdf

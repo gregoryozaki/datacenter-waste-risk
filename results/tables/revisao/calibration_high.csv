@@ -1,0 +1,3 @@
+probabilities,pr_auc_high,brier_high,ece_high,mean_p_high,real_high_rate
+raw,0.9427,0.0039,0.034,0.0406,0.0089
+prior-corrected,0.9396,0.0048,0.0052,0.0049,0.0089

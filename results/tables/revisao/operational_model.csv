@@ -1,0 +1,5 @@
+model,label,macro_f1
+"RF, all 20 attributes",full rules,0.9379
+RF without post-failure attributes,full rules,0.5928
+RF without post-failure attributes,rules without R3 (operational),0.7399
+Rules without R3,full rules,0.6874
