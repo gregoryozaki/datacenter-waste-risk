@@ -1,0 +1,7 @@
+variant,synthetic_high_pct,ks_fan_vs_june,macro_f1_june,macro_f1_july
+full v2 (calibrated),14.24,0.3644,0.9379,0.954
+uncalibrated v1 (literature ranges),34.62,0.8145,0.4729,0.5626
+"no sensor noise, missing values or outliers",14.24,0.229,0.9562,0.9637
+uniform scenario priors,16.5,0.3914,0.5256,0.6296
+stronger sensor noise (16%),14.24,0.4031,0.8971,0.9285
+fan gap closed (no noise on fan),14.24,0.2272,0.9394,0.9539

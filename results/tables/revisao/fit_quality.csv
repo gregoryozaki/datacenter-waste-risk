@@ -1,0 +1,7 @@
+relation,n_june,coefficients,r2_june,mae_june,rmse_june,n_july,r2_july,mae_july,rmse_july,sd_target_june
+GPU power ~ GPU utilization,497925,47.048 1.487,0.805,13.433,20.767,575717,0.863,13.3,19.139,47.033
+Node power ~ GPU power + CPU utilization,493834,269.433 4.007 3.327,0.927,39.534,53.576,571273,0.925,41.056,57.519,198.704
+GPU temperature ~ ambient + GPU power,497925,13.267 0.807 0.158,0.957,1.232,1.658,575717,0.96,1.294,1.72,7.98
+CRAC compressor ~ outside temperature,677773,13.587 0.194,0.01,7.006,9.004,683651,-0.363,5.733,7.236,9.048
+Load ~ CPU utilization,668703,0.588 1.330,0.954,1.426,4.234,673643,0.905,1.31,6.533,19.756
+Fan speed (node power < 1 kW) ~ constant,628524,4416.673,,141.408,354.232,599394,,156.514,365.76,354.232

@@ -1,0 +1,6 @@
+model,macro_f1_june,macro_f1_july
+Tree depth 1 (OneR),0.5677,0.5722
+Tree depth 2,0.5568,0.5737
+Tree depth 3,0.5671,0.5911
+"Tree on 2 variables (GPU util max, failed runtime)",0.8686,0.8048
+Random Forest (all 20 attributes),0.9379,0.954
