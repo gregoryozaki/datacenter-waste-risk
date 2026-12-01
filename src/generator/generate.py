@@ -154,7 +154,11 @@ def generate(cfg, n, seed):
                "gpu_temp_c", "ambient_temp_c", "outside_temp_c", "crac_compressor_pct", "fan_speed",
                "cpu_util_pct", "load_one", "carbon_intensity_gco2_kwh"]
     for c in sensors:
-        df[c] = df[c] * (1 + rng.normal(0, nz["sensor_rel_sigma"], n)) + rng.normal(0, 0.5, n)
+        a = rng.normal(0, nz["sensor_rel_sigma"], n)
+        b = rng.normal(0, 0.5, n)
+        if c in nz.get("exempt", []):  # sensor sem ruído relativo (opcional; v2 não usa)
+            continue
+        df[c] = df[c] * (1 + a) + b
     for c in ["gpu_util_pct", "gpu_util_max_pct", "gpu_mem_used_pct", "cpu_util_pct", "crac_compressor_pct"]:
         df[c] = df[c].clip(0, 100)
     df["gpu_util_max_pct"] = np.maximum(df["gpu_util_max_pct"], df["gpu_util_pct"])
