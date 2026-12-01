@@ -1,15 +1,15 @@
-data/raw/*
-data/interim/*
-!data/**/.gitkeep
+# Python
 __pycache__/
 .ipynb_checkpoints/
-*.tar
-*.tar.gz
 .venv/
+
+# Real data (M100 ExaData is downloaded locally, never committed)
 data/raw/
 data/interim/
-__pycache__/
-# LaTeX
+*.tar
+*.tar.gz
+
+# LaTeX build files
 paper/*.aux
 paper/*.bbl
 paper/*.blg
@@ -19,4 +19,4 @@ paper/*.log
 paper/*.out
 paper/*.synctex.gz
 paper/*.xdv
-paper/main.pdf
+paper/*.pdf
