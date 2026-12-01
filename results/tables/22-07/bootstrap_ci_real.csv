@@ -1,0 +1,6 @@
+model,macro_f1,macro_f1_ci_low,macro_f1_ci_high,balanced_acc,balanced_acc_ci_low,balanced_acc_ci_high,f1_high,f1_high_ci_low,f1_high_ci_high
+DecisionTree,0.9021,0.8955,0.9083,0.9448,0.9389,0.9503,0.7695,0.7521,0.7862
+LogisticRegression,0.5934,0.5873,0.5994,0.7897,0.7845,0.795,0.3882,0.376,0.4008
+RandomForest,0.954,0.9496,0.9579,0.9403,0.933,0.9471,0.9334,0.9223,0.9439
+HistGradientBoosting,0.9261,0.922,0.93,0.9313,0.9247,0.9371,0.8581,0.8479,0.8678
+XGBoost,0.9452,0.9412,0.9487,0.9531,0.9469,0.9584,0.8837,0.8732,0.8932
