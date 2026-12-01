@@ -1,0 +1,7 @@
+month,class,precision,recall,f1,support
+june,low,0.9701,0.9876,0.9788,539518
+june,moderate,0.9419,0.8743,0.9068,133211
+june,high,0.9434,0.913,0.9279,6023
+july,low,0.9786,0.9933,0.9859,534235
+july,moderate,0.9694,0.9174,0.9427,143195
+july,high,0.9579,0.9101,0.9334,6221
