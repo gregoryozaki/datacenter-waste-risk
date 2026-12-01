@@ -1,0 +1,247 @@
+% VERSÃO EM PORTUGUÊS APENAS PARA LEITURA E REVISÃO. A submissão é o main.tex (inglês).
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\renewcommand{\tablename}{Tabela}
+\renewcommand{\abstractname}{Resumo}
+\renewcommand{\refname}{Referências}
+\providecommand{\IEEEkeywordsname}{Palavras-chave}
+\renewcommand{\IEEEkeywordsname}{Palavras-chave}
+
+
+\begin{document}
+
+\title{Classificação Sim-to-Real do Risco de Desperdício Energético em Datacenters com GPU: da Telemetria Sintética Calibrada ao Marconi100}
+
+\author{
+\IEEEauthorblockN{Gregory Gabriel Ozaki Coelho, Severino Alexandrino de Souza Neto, Wamberson Pacheco Araújo,\\
+Brayner Santana Brito, Ana Paula Guimarães Xavier, Gabriel Batista dos Santos,\\
+Kaio Sobral Moreira, Gustavo Pinheiro de Souza}
+\IEEEauthorblockA{\textit{Instituto de Ciências Exatas e Tecnologia (ICET), Universidade Federal do Amazonas (UFAM)}\\ Itacoatiara, AM, Brasil\\
+\{gregory.coelho, severino.souza, wamberson.araujo, brayner.brito, ana.xavier,\\ gabriel-batista.santos, kaio.moreira, gustavo.pinheiro\}@ufam.edu.br}
+}
+
+\maketitle
+
+\begin{abstract}
+Datacenters com GPU que atendem cargas de inteligência artificial (IA) desperdiçam energia em aceleradores reservados mas ociosos, nós ligados sem jobs e jobs que falham após horas de computação. Os operadores podem codificar esse conhecimento em regras, mas as regras quebram quando a telemetria vem incompleta ou ruidosa, e não há dados rotulados para aprender um substituto. Este artigo estuda como transferir um critério especialista de risco de desperdício, definido por regras, para um sistema real usando apenas dados sintéticos de treino. Um gerador sorteia cenários operacionais latentes e deriva as leituras dos sensores de relações físicas ajustadas na telemetria do Marconi100 (M100); um índice transparente baseado em pontos rotula cada nó-hora como risco baixo, moderado ou alto. Treinado com 10.000 instâncias sintéticas e aplicado sem retreino a 1,36 milhão de nó-horas reais de dois meses, um Random Forest atinge macro-F1 de 0,938 (IC 95\% 0,929--0,945) no mês de calibração e 0,954 (0,950--0,958) em um mês separado. O conjunto sintético tem desempenho comparável a 1.000--3.000 rótulos reais, e uma ablação mostra que a calibração e as probabilidades dos cenários sustentam a transferência. Com telemetria degradada, o modelo físico calibrado é o ativo central: as regras com fallback físico superam o classificador quando um grupo de sensores se perde, enquanto o classificador é mais robusto a ruído de sensor de 10\% ou mais. Os alertas de jobs que falharam são retrospectivos; os de GPU ociosa, em tempo real. Nenhum rótulo real é usado no treino: a telemetria não rotulada só calibra o gerador e os limiares. Um mapa de risco da frota nó $\times$ hora limita a energia recuperável ao liberar GPUs reservadas e ociosas a 0,7--5\,MWh por mês (no máximo 1,1\% da energia dos nós), um bloco de construção para gêmeos digitais de infraestrutura de IA conscientes do consumo de energia.
+\end{abstract}
+
+\begin{IEEEkeywords}
+gêmeo digital, dados sintéticos, sim-to-real, eficiência energética, datacenter com GPU, IA explicável, Indústria 4.0
+\end{IEEEkeywords}
+
+\section{Introdução}
+
+Datacenters são um consumidor industrial de energia em rápido crescimento, e as cargas de IA são o principal motor desse crescimento recente~\cite{masanet2020,shehabi2024}. Treinar e servir modelos de aprendizado profundo depende de clusters de GPU cuja utilização é notoriamente desigual: traces de produção mostram longos períodos em que os aceleradores estão alocados a jobs mas quase não são usados, e uma grande fração de jobs que terminam sem sucesso após consumir horas de GPU~\cite{jeon2019,hu2021,weng2022}. Cada uma dessas situações converte eletricidade em calor sem saída útil, e seu custo cresce com a intensidade de carbono da rede elétrica~\cite{patterson2021}.
+
+Os operadores já coletam telemetria detalhada de medidores de potência, GPUs, unidades de refrigeração e do escalonador de jobs~\cite{borghesi2023}. Transformar essa telemetria em um sinal automático e explicável de \emph{risco de desperdício} é uma função natural para um gêmeo digital da instalação~\cite{tao2019}. No entanto, o aprendizado supervisionado exige exemplos rotulados, e nenhum dataset público anota nó-horas como desperdício. Rotular telemetria real à mão é inviável na escala de centenas de milhares de nó-horas.
+
+Regras escritas por especialistas são um ponto de partida natural, mas exigem que todas as entradas estejam presentes e limpas, o que os sistemas de monitoramento raramente garantem. Este artigo investiga se um critério especialista definido por regras pode ser transferido para um supercomputador real por um classificador treinado \emph{apenas com dados sintéticos}, e quando esse classificador é preferível às próprias regras. O estudo transfere um critério especialista; ele não descobre desperdício de forma independente desse critério. As principais contribuições são:
+\begin{enumerate}
+\item Um gerador sintético reprodutível de telemetria por nó-hora para nós com GPU, guiado por oito cenários operacionais latentes e por relações físicas calibradas por regressão em dados reais do M100, com ruído de sensor, valores faltantes, outliers e atributos de controle.
+\item Um índice de risco transparente, baseado em pontos, que rotula dados sintéticos e reais com exatamente as mesmas regras e limiares.
+\item Uma avaliação sim-to-real de cinco classificadores e de baselines rasos em dois meses do M100 (1,36 milhão de nó-horas), um deles separado da calibração, com intervalos de confiança por bootstrap de nós, curva de aprendizado com rótulos reais, ablação do gerador e análise de sensibilidade dos limiares.
+\item Uma comparação, sob telemetria degradada, entre as regras, as regras com fallback pela mediana e pelo modelo físico, e o classificador, que mostra onde cada um é preferível.
+\item Um estudo de explicabilidade e um mapa de risco da frota (nó $\times$ hora), pensado como a camada de monitoramento de um gêmeo digital da instalação, com um limite superior ``e se'' para a energia recuperável.
+\end{enumerate}
+
+\section{Trabalhos Relacionados}
+
+\textit{Caracterização de clusters de GPU.} Análises de clusters de GPU multiusuário na Microsoft~\cite{jeon2019}, na SenseTime~\cite{hu2021} e na Alibaba~\cite{weng2022} relatam baixa utilização média das GPUs, falhas frequentes de jobs e forte heterogeneidade, o que motiva a detecção de desperdício, mas não fornece rótulos por nó.
+
+\textit{Energia de GPU e ferramentas para recursos ociosos.} Lei \emph{et al.}~\cite{lei2026} mostram que GPUs \emph{ociosas em execução}, alocadas a jobs ativos mas quase sem computar, respondem por 19,7\% do tempo de execução e 10,7\% da energia de um cluster de produção, e Wu \emph{et al.}~\cite{wu2022} revisam a pegada ambiental da infraestrutura de IA. Monitores por job, como o Jobstats~\cite{plazonic2023}, mostram a usuários e administradores a utilização das GPUs de cada job, e o Zeus~\cite{you2023} ajusta o limite de potência das GPUs e o tamanho do lote para reduzir a energia do treino de redes profundas. Li \emph{et al.}~\cite{li2023} estimam a pegada de carbono de sistemas de HPC, e o PM100~\cite{antici2023} acrescenta a potência por job ao M100. Esses trabalhos medem, caracterizam ou otimizam a energia, mas não classificam os estados dos nós em níveis explicáveis de risco de desperdício sem dados rotulados.
+
+\textit{Monitoramento e detecção de anomalias em HPC.} O dataset M100 ExaData~\cite{borghesi2023} publica telemetria holística do sistema Marconi100 do CINECA, e autoencoders não supervisionados já foram usados para sinalizar estados anômalos de nós em HPC~\cite{borghesi2019,molan2023}. O ExaDigiT~\cite{brewer2024} constrói um gêmeo digital completo do sistema exascale Frontier, acoplando modelos de escalonamento, potência e refrigeração líquida. Anomalias, porém, não são necessariamente desperdício.
+
+\textit{Dados sintéticos e transferência sim-to-real.} Treinar em simulação e implantar na realidade é prática consolidada em robótica, onde randomizar os parâmetros do simulador melhora a transferência~\cite{tobin2017}. O problema subjacente é a mudança de distribuição (dataset shift)~\cite{quionero2009}. Geradores tabulares orientados a dados (por exemplo, baseados em GANs ou difusão) são revisados em~\cite{fonseca2023}; eles aprendem com amostras reais, enquanto um gerador baseado em conhecimento, como o usado aqui, não precisa de dados reais rotulados. Em gêmeos digitais industriais, modelos de simulação são usados rotineiramente para complementar dados de campo escassos~\cite{tao2019}.
+
+\textit{Explicabilidade.} SHAP~\cite{lundberg2017} e importância por permutação~\cite{fisher2019} são usados aqui para comparar o que um ensemble de árvores~\cite{breiman2001,chen2016} aprende na simulação com aquilo em que ele se apoia no campo.
+
+\section{Dados e Metodologia}
+
+\subsection{Telemetria Real: Marconi100}
+
+O M100 tem 980 nós de computação, cada um com duas CPUs IBM POWER9 e quatro GPUs NVIDIA V100 (TDP de 300\,W). Foram usados dois meses do M100 ExaData~\cite{borghesi2023}: junho de 2022, que serviu para calibrar o gerador e os limiares, e julho de 2022, mantido separado e usado só para teste. Potência do nó, temperatura de entrada (ambiente) e velocidade da ventoinha vêm do IPMI; utilização, potência, limite de potência, temperatura e memória das GPUs, tempo ocioso de CPU e carga vêm do Ganglia; a refrigeração da sala (utilização do compressor do CRAC) vem das unidades Vertiv; a temperatura externa vem de um serviço meteorológico; alocação de jobs, número de GPUs e estado final do job vêm da tabela de jobs do Slurm. Cada métrica foi agregada por nó e por hora (média e máximo), e as quatro GPUs foram combinadas pela média e, para a utilização, também pelo máximo. Junho tem 678.752 nó-horas e 425.177 jobs, e julho 683.651 nó-horas e 396.393 jobs, ou seja, 96,2\% e 93,8\% dos 980 nós $\times$ 720 ou 744 horas, pois falhas de monitoramento deixam alguns nó-horas sem registro; ambos com 20 atributos. As métricas de GPU faltam em 26,6\% (junho) e 15,8\% (julho) dos nó-horas por falhas de monitoramento; a intensidade de carbono da rede não estava disponível.
+
+\subsection{Índice de Risco}
+
+Cada nó-hora recebe pontos das regras da Tabela~\ref{tab:rules}; a classe é \emph{baixo} para pontuação $\le 1$, \emph{moderado} para 2--3 e \emph{alto} para $\ge 4$. Nenhuma regra sozinha leva a \emph{alto}, então a classe sempre depende de uma combinação de sintomas. Uma regra cujas entradas faltam não pontua. R6 faz parte do índice geral para operação consciente do carbono, mas fica inativa no M100, que não publica dados de carbono. Os limiares foram definidos apenas pelos percentis de junho; julho não teve papel em nenhuma escolha de projeto (por exemplo, o percentil 90 da potência do nó ocioso é 501\,W e o da temperatura da GPU é 58\,$^\circ$C). O mesmo código rotula dados sintéticos e reais.
+
+\begin{table}[t]
+\centering
+\caption{Índice de risco de desperdício energético baseado em pontos ($u_{\max}$: utilização máxima entre as quatro GPUs, \%)}
+\label{tab:rules}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}llc@{}}
+\toprule
+Regra & Condição & Pts \\
+\midrule
+R1 Ocioso mas ligado & sem job e potência do nó $>550$\,W & 2 \\
+R2 GPU reservada ociosa & GPUs alocadas e $u_{\max}<15$ & 2 \\
+R3 Job que falhou & falhou após $\ge1$\,h ($\ge4$\,h: 3 pts) & 2/3 \\
+R4 Potência sem trabalho & potência GPU $>75$\,W e $u_{\max}<15$ & 1 \\
+R4b Calor sem trabalho & temp.\ GPU $>60\,^\circ$C e $u_{\max}<30$ & 1 \\
+R5 Ventoinha sem carga & vent.\ $>5000$\,rpm, CPU $<20$, $u_{\max}<30$ & 1 \\
+R6 Energia suja & carbono $>320$\,g/kWh e energia $>0,8$\,kWh & 1 \\
+R7 Alocado e parado & job alocado, CPU $<10$, $u_{\max}<10$ & 1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Gerador Sintético}
+
+O gerador sorteia, para cada instância, um de oito cenários latentes com probabilidades fixas: treino eficiente (0,27), inferência leve (0,17), só CPU (0,05), ocioso e não alocado (0,06), ocioso mas ligado (0,07), alocado mas ocioso (0,18), job que falhou (0,14) e anomalia térmica (0,06). O cenário define o número de GPUs alocadas, a utilização, a carga de CPU, o uso de memória e os atributos de falha; ele é guardado só para auditoria e nunca é usado como atributo. Os valores dos sensores são derivados de relações físicas empíricas ajustadas por mínimos quadrados nos nó-horas de junho (coeficiente de determinação em junho / julho entre colchetes):
+\begin{align}
+P_{\text{gpu}} &\approx P_{\text{idle}} + k\,u, && [0,81/0,86]\\
+P_{\text{node}} &\approx 269 + 4,0\,P_{\text{gpu}} + 3,3\,u_{\text{cpu}}, && [0,93/0,93]\\
+T_{\text{gpu}} &\approx 13,3 + 0,81\,T_{\text{amb}} + 0,158\,P_{\text{gpu}}, && [0,96/0,96]
+\end{align}
+com $u$ a utilização da GPU, $k \sim \mathcal{U}(1,3;1,7)$\,W/\% em torno da inclinação ajustada de 1,49, $P_{\text{idle}}\in[38,48]$\,W e limite de potência de 300\,W (96,5\%) ou 150\,W. Os erros residuais (RMSE em junho) são 21\,W, 54\,W e 1,7\,$^\circ$C. A carga acompanha a utilização da CPU ($R^2$ 0,95/0,91), e a ventoinha fica estável em cerca de 4.400\,rpm (RMSE 354\,rpm) até o nó consumir 1\,kW. A utilização do CRAC é sorteada na faixa observada: a temperatura externa não explica nada dela na escala horária ($R^2$ 0,01/$-0,36$), então essa relação não é física e só reproduz a distribuição marginal. Os rótulos são calculados nos valores sem ruído; depois são adicionados ruído gaussiano de sensor (8\% relativo), 5\% de valores faltantes, 4\% de outliers interpretáveis e três atributos de controle aleatórios. Com 10.000 instâncias e semente 42, a distribuição de classes é 59,8/26,0/14,2\% (baixo/moderado/alto), os atributos de controle respondem por 1,7\% do MDI e a saída é idêntica bit a bit entre execuções.
+
+\subsection{Modelos e Protocolo}
+
+Cinco classificadores foram avaliados com scikit-learn~\cite{pedregosa2011} e XGBoost~\cite{chen2016}: árvore de decisão (profundidade 8), regressão logística, Random Forest (300 árvores)~\cite{breiman2001}, gradient boosting por histograma e XGBoost. Todos os hiperparâmetros são os padrões das bibliotecas, exceto os indicados; nenhum foi ajustado nos dados reais. Valores faltantes são imputados pela mediana com indicadores de ausência, exceto nos dois modelos de boosting, que os tratam nativamente. Usam-se só os 20 atributos disponíveis nos dois domínios (intensidade de carbono e atributos de controle ficam de fora). Cada modelo é avaliado por validação cruzada estratificada 5-fold repetida (3 repetições) no sintético, depois retreinado com todas as instâncias sintéticas e aplicado a todos os nó-horas reais dos dois meses, sem nenhuma mudança no gerador para julho. O macro-F1 é reportado com intervalos de confiança de 95\% por 1.000 reamostragens bootstrap dos nós, já que nó-horas do mesmo nó são correlacionados. Árvores rasas (profundidade 1--3, e profundidade 4 com dois atributos) treinadas no mesmo sintético servem de baselines. Para medir quanto valem os dados sintéticos, o Random Forest é treinado com $n$ rótulos reais de junho de 80\% dos nós ($n$ de 100 a 100.000, 3 repetições) e testado nos 196 nós restantes. O gerador é ablado retreinando em variantes dele. Com telemetria degradada, cinco opções são comparadas nos nó-horas reais com telemetria de GPU completa, após remover um grupo de sensores ou adicionar ruído gaussiano multiplicativo, tendo como referência os rótulos dos dados intactos: as regras; as regras com entradas ausentes trocadas pela mediana do sintético; as regras com fallback físico, que estima as entradas ausentes pelas relações do gerador (por exemplo, potência da GPU a partir da potência do nó, utilização a partir da potência da GPU, alocação a partir da carga e da atividade da GPU); o Random Forest; e o Random Forest retreinado sem o grupo perdido. Cada limiar da Tabela~\ref{tab:rules} também é levado a 80\% e 120\% do seu valor. A explicabilidade usa importância por permutação (5 repetições) em um hold-out sintético e em 50.000 nó-horas reais, TreeSHAP para a classe \emph{alto} e retreino sem cada grupo de sensores.
+
+\section{Resultados}
+
+\subsection{Mudança de Distribuição}
+
+Após a calibração, as medianas dos dados sintéticos e reais (junho) ficam próximas: potência do nó 690 vs.\ 622\,W, potência da GPU 96,5 vs.\ 75,3\,W, utilização máxima da GPU 26,9 vs.\ 24,0\%, temperatura da GPU 48,9 vs.\ 43,8\,$^\circ$C, temperatura ambiente 22,6 vs.\ 22,7\,$^\circ$C. A estatística de Kolmogorov--Smirnov (KS) de duas amostras fica em 0,07--0,22 para esses atributos, mas chega a 0,37 para a ventoinha e a utilização da CPU: a ventoinha do M100 é quase constante, enquanto o ruído de sensor a espalha na simulação, e os jobs de GPU deixam a CPU quase ociosa (mediana 3,2\% vs.\ 7,1\%). A distribuição de classes também difere de propósito: o gerador super-representa cenários de desperdício para que a classe \emph{alto} tenha exemplos suficientes (59,8/26,0/14,2\% baixo/moderado/alto, vs.\ 79,5/19,6/0,9\% no sistema real). Em junho, as regras disparam em 16,5\% (R2), 8,8\% (R7), 3,1\% (R3), 1,5\% (R1), 0,8\% (R5) e 0,2\% (R4) dos nó-horas; R4b e R6 nunca disparam.
+
+\subsection{Transferência Sim-to-Real}
+
+A Tabela~\ref{tab:transfer} resume os resultados. Todos os modelos baseados em árvores mantêm no sistema real o desempenho do sintético, e a ordem dos modelos é a mesma nos dois meses. O Random Forest obtém o melhor macro-F1 nos dois meses e o melhor F1 da classe \emph{alto} (0,928 em junho e 0,933 em julho, contra 0,881 e 0,884 do XGBoost); um bootstrap pareado por nó dá vantagem sobre o XGBoost de 0,008 (IC 95\% 0,005--0,010) no macro-F1 e 0,047 (0,041--0,053) no F1 da classe alto em junho, e de 0,009 (0,006--0,011) e 0,050 (0,043--0,056) em julho. Ele recupera 5.499 dos 6.023 nó-horas de alto risco em junho e 5.662 de 6.221 em julho, sem nunca prever \emph{alto} para um nó-hora de risco baixo. Por classe, o F1 é 0,979/0,907/0,928 (baixo/moderado/alto) em junho e 0,986/0,943/0,933 em julho; a classe mais fraca é \emph{moderado}, com recall de 0,87 e 0,92, e a maioria dos erros são nó-horas moderados previstos como baixos. Os escores reais ficam um pouco acima da validação cruzada no sintético porque cerca de 79\% dos nó-horas reais são claramente de risco baixo, enquanto o gerador super-representa cenários ambíguos. A regressão logística cai de 0,823 para 0,470 e 0,593: sua fronteira linear extrapola mal com marginais deslocadas e um padrão diferente de valores faltantes, enquanto árvores, que dividem por limiares, são robustas a isso. A tarefa não é trivial: árvores rasas treinadas no mesmo sintético chegam a 0,57--0,59, e uma árvore de profundidade 4 com os dois atributos mais fortes (utilização máxima da GPU e duração do job que falhou) chega a 0,869 e 0,805.
+
+\begin{table}[t]
+\centering
+\caption{Macro-F1 na validação cruzada no sintético (5$\times$3, média $\pm$ desvio) e em todos os nó-horas reais de junho (mês de calibração) e julho (mês separado), com IC 95\% por bootstrap de nós. Rec$_{a}$: recall da classe alto (junho/julho)}
+\label{tab:transfer}
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Modelo & VC sint. & Junho & Julho & Rec$_{a}$ \\
+\midrule
+Árvore de decisão & ,916$\pm$,007 & ,876 {\scriptsize[,866;,885]} & ,902 {\scriptsize[,896;,908]} & ,87/,90 \\
+Regr.\ logística & ,823$\pm$,009 & ,470 {\scriptsize[,457;,483]} & ,593 {\scriptsize[,587;,599]} & ,88/,87 \\
+Random Forest & ,924$\pm$,008 & \textbf{,938} {\scriptsize[,929;,945]} & \textbf{,954} {\scriptsize[,950;,958]} & ,91/,91 \\
+Hist.\ GB & ,927$\pm$,008 & ,909 {\scriptsize[,900;,915]} & ,926 {\scriptsize[,922;,930]} & ,87/,90 \\
+XGBoost & ,927$\pm$,009 & ,930 {\scriptsize[,921;,937]} & ,945 {\scriptsize[,941;,949]} & ,92/,92 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A Fig.~\ref{fig:lc} mostra quanto valem os dados sintéticos. Em 196 nós de junho separados, o modelo treinado no sintético (0,935) fica entre um Random Forest treinado com 1.000 rótulos reais (0,728) e um treinado com 3.000 (0,943); com 100.000 rótulos reais o modelo chega a 0,985. A distância até esse limite superior é 0,050 (IC 95\% 0,042--0,061), ou seja, o modelo sintético atinge 95\% (93,8--95,8\%) dele; o modelo treinado com rótulos reais também transfere para julho (0,982). Neste protocolo, os dados sintéticos são, portanto, comparáveis a alguns milhares de rótulos reais, não a um grande conjunto rotulado.
+
+Se as regras rotulam a telemetria real sem custo, por que usar dados sintéticos? Primeiro, uma instalação nova não tem histórico de telemetria, enquanto o gerador só precisa de uma amostra curta para calibração. Segundo, os rótulos reais herdam erros dos dados: como se vê a seguir, as regras marcam como desperdício nó-horas cujo registro de job está faltando, enquanto o gerador produz rótulos fisicamente consistentes. Terceiro, as regras só rotulam nó-horas com telemetria completa (as métricas de GPU faltam em 26,6\% de junho). Quarto, estados de desperdício são raros (0,9\% alto), e o gerador controla sua frequência. Onde existirem, rótulos reais devem complementar os sintéticos.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.92\columnwidth]{figures/learning_curve.png}
+\caption{Macro-F1 em 196 nós de junho separados de um Random Forest treinado com $n$ rótulos reais (média de 3 repetições) e do modelo treinado com 10.000 instâncias sintéticas.}
+\label{fig:lc}
+\end{figure}
+
+Os erros residuais também explicam por que julho tem escore maior que junho. A maioria dos erros são nó-horas moderados previstos como baixos (16.413 em junho, 11.581 em julho). Em junho, 61,7\% deles envolvem R1 (nenhum job no registro do escalonador mas potência do nó acima de 550\,W), que dispara em 1,52\% dos nó-horas de junho e só 0,69\% dos de julho. Onde há telemetria de GPU, esses nó-horas têm utilização máxima mediana da GPU de 34\%, incompatível com um nó ocioso e indicando falhas no mapeamento job--nó; o modelo, treinado só em cenários fisicamente consistentes, recusa esses rótulos contraditórios, de modo que a discordância com as regras pode sinalizar problemas de qualidade dos dados.
+
+\subsection{Ablação do Gerador}
+
+A Tabela~\ref{tab:genabl} retreina o Random Forest em variantes do gerador. A calibração é decisiva: a primeira versão, com parâmetros tirados da literatura, chega só a 0,473/0,563. As probabilidades dos cenários importam tanto quanto: sortear os oito cenários de forma uniforme dá 0,526/0,630, porque estados raros de desperdício ficam tão frequentes quanto os produtivos e as fronteiras de decisão se deslocam. Remover ruído de sensor, valores faltantes e outliers \emph{aumenta} o desempenho com dados limpos (0,956/0,964), e ruído mais forte o reduz; nos dados reais com 20\% de ruído de sensor, o gerador com ruído é um pouco mais robusto (0,843 vs.\ 0,832), mas com 10\% não. A injeção de ruído troca, portanto, acurácia com dados limpos por robustez apenas sob ruído forte; uma implantação com sensores limpos deve usar o gerador sem ruído, e o padrão mantém o ruído só porque não há garantia de que o monitoramento real seja limpo. Fechar a lacuna da ventoinha reduz a estatística KS de 0,36 para 0,23, mas não muda o desempenho: a fidelidade marginal só importa para atributos que discriminam as classes.
+
+\begin{table}[t]
+\centering
+\caption{Ablação do gerador: macro-F1 do Random Forest em junho/julho e estatística KS da ventoinha (sintético vs.\ junho)}
+\label{tab:genabl}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Variante do gerador & Junho & Julho & KS$_{\text{vent}}$ \\
+\midrule
+Calibrado (padrão) & ,938 & ,954 & ,36 \\
+Não calibrado (faixas da literatura) & ,473 & ,563 & ,81 \\
+Cenários com probabilidade uniforme & ,526 & ,630 & ,39 \\
+Sem ruído, faltantes e outliers & ,956 & ,964 & ,23 \\
+Ruído de sensor mais forte (16\%) & ,897 & ,929 & ,40 \\
+Lacuna da ventoinha fechada & ,939 & ,954 & ,23 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Regras, Fallbacks ou Aprendizado?}
+
+Se os rótulos vêm de regras, as regras poderiam ser aplicadas diretamente. Com telemetria intacta elas são, por construção, perfeitas; na operação, porém, grupos de sensores caem e as leituras têm ruído. A Tabela~\ref{tab:rules_ml} mostra que as regras puras então falham: sem a utilização das GPUs, R2, R4, R4b, R5 e R7 não podem disparar, e sem a tabela de jobs, R1, R2, R3 e R7 não podem. Trocar as entradas ausentes pela mediana só ajuda quando o escalonador se perde. O fallback físico, que reaproveita as relações calibradas do gerador, é a opção mais robusta sempre que um grupo de sensores se perde (0,812 sem telemetria de GPU, 0,856 sem utilização da GPU), à frente do Random Forest retreinado sem o grupo (0,741 e 0,641); sem o escalonador os dois ficam próximos (0,623 vs.\ 0,568). O Random Forest vence sob ruído de sensor (0,916 vs.\ 0,842 com 10\%, 0,828 vs.\ 0,694 com 20\%), porque o ruído perto de um limiar rígido inverte a regra, enquanto o ensemble faz a média de muitas divisões; com 10\% de ruído e telemetria de GPU perdida ao mesmo tempo, as duas abordagens empatam (0,659 vs.\ 0,666 em junho). Junho mostra o mesmo quadro. Todos os valores medem a fidelidade ao critério especialista calculado nos dados intactos, não a concordância com uma verdade física. A coluna RF usa o modelo treinado com todos os atributos, que não é retreinado para o cenário e por isso depende da imputação pela mediana (daí 0,556 quando só a potência da GPU se perde, contra 0,921 do RF$_{-g}$).
+
+A leitura honesta é que a robustez vem do modelo físico calibrado, que pode ser usado tanto para treinar um classificador quanto para imputar entradas ausentes para as regras. O classificador acrescenta tolerância a ruído e não exige um fallback escrito à mão, mas quando falta um grupo de sensores conhecido, imputá-lo fisicamente e aplicar as regras é melhor.
+
+\begin{table}[t]
+\centering
+\caption{Macro-F1 nos nó-horas de julho com telemetria de GPU completa (575.717) após degradar os dados, contra os rótulos dos dados intactos. Med./Fís.: regras com fallback pela mediana ou físico; RF$_{-g}$: retreinado sem o grupo perdido}
+\label{tab:rules_ml}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Cenário & Regras & Med. & Fís. & RF & RF$_{-g}$ \\
+\midrule
+Telemetria completa & \textbf{1,000} & -- & -- & ,954 & -- \\
+Telemetria de GPU perdida & ,361 & ,372 & \textbf{,812} & ,344 & ,741 \\
+\quad só potência da GPU & \textbf{,996} & ,570 & ,934 & ,556 & ,921 \\
+\quad só utilização da GPU & ,361 & ,354 & \textbf{,856} & ,343 & ,641 \\
+Escalonador (jobs) perdido & ,285 & \textbf{,625} & ,623 & ,568 & ,501 \\
+IPMI do nó perdido & ,978 & ,929 & \textbf{,983} & ,944 & ,954 \\
+Ruído de sensor 5\% & \textbf{,964} & -- & -- & ,944 & -- \\
+Ruído de sensor 10\% & ,842 & -- & -- & \textbf{,916} & -- \\
+Ruído de sensor 20\% & ,694 & -- & -- & \textbf{,828} & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Sensibilidade aos Limiares}
+
+Levar cada um dos 13 limiares de R1--R5 e R7 a 80\% ou 120\% do seu valor muda o macro-F1 do Random Forest em no máximo 0,02 em 23 das 26 variações em cada mês (mediana 0,937 em junho e 0,953 em julho). As três quedas maiores ocorrem só quando um limiar é baixado para dentro da faixa normal de operação do M100: potência da GPU sem trabalho em 60\,W (V100 ociosa: cerca de 41\,W; 0,882 e 0,823), temperatura da GPU em 48\,$^\circ$C (mediana: cerca de 46\,$^\circ$C; 0,914 e 0,917) e ventoinha em 4.000\,rpm (mediana: cerca de 4.350\,rpm; 0,857 e 0,910). Levar o corte da classe \emph{alto} de pontuação 4 para 5 muda o macro-F1 de junho de 0,938 para 0,932; baixá-lo para 3 torna \emph{alto} 10,8\% dos nó-horas reais e dá 0,862. As conclusões não dependem de limiares finamente ajustados, mas cada limiar precisa ficar acima do ponto de operação ocioso do hardware alvo. As probabilidades previstas ordenam bem os nó-horas de alto risco (PR-AUC 0,943 em junho), mas superestimam sua frequência (média de 4,1\% vs.\ 0,9\%), como esperado pela prevalência do sintético; supondo que só as prevalências das classes mudam (label shift), reescalar pela razão entre elas~\cite{saerens2002} reduz o erro de calibração de 0,034 para 0,005.
+
+\subsection{Em Que o Modelo se Apoia}
+
+A importância por permutação nos dados reais se concentra na utilização máxima da GPU (queda de 0,469 no macro-F1), na duração do job que falhou (0,391) e no indicador de job que falhou (0,034), também os três primeiros na simulação; a correlação de Spearman entre os rankings sintético e real, porém, é só 0,48, pois ventoinha e utilização da CPU só importam na simulação. O TreeSHAP para a classe \emph{alto} confirma a leitura física: baixa utilização da GPU, jobs longos que falharam e GPUs alocadas empurram a previsão para \emph{alto}.
+
+Retreinar sem cada grupo de sensores deixa explícita a mensagem operacional. Remover as informações do escalonador custa 0,41 de macro-F1 nos dados reais (0,12 na simulação), e remover a telemetria de GPU custa 0,29 (0,22). Remover potência do nó, CPU ou sensores de refrigeração não reduz o desempenho real. Portanto, neste sistema, um monitor de risco de desperdício precisa só dos contadores de GPU e da tabela de jobs, duas fontes que todo cluster de GPU já expõe. Dois dos atributos mais fortes, porém, só são conhecidos depois que o job termina. Sem eles, o macro-F1 cai para 0,593 (julho: 0,622), porque \emph{alto} no M100 é dominado por jobs longos que falharam. Contra um rótulo operacional sem R3, o mesmo modelo ainda separa risco baixo e moderado em tempo real (F1 0,988 e 0,939), mas recupera só 17\% dos 518 nó-horas de alto risco restantes. Os alertas \emph{alto} são, portanto, retrospectivos, enquanto os alertas de GPU ociosa, que sustentam o limite de energia, estão disponíveis em tempo real.
+
+\subsection{Mapa de Risco da Frota e Análise ``E Se''}
+
+Aplicar o modelo a todos os nó-horas de junho gera o mapa da frota da Fig.~\ref{fig:twin}, a visão de estado que um gêmeo digital da instalação exporia aos operadores (um gêmeo completo também precisaria de sincronização bidirecional e controle). O risco forma faixas horizontais de horas consecutivas no mesmo nó, típicas de jobs longos que seguram GPUs ociosas, e 779 dos 980 nós têm ao menos uma hora prevista como de alto risco. Em uma hora típica, 19\% da frota está em risco moderado ou alto (percentil 95: 29\%).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.88\columnwidth]{figures/digital_twin_heatmap.png}
+\caption{Mapa de risco da frota do M100 em junho de 2022: risco previsto pelo Random Forest treinado no sintético para cada nó (linhas, ordenadas pelo número de horas de risco) e hora (colunas).}
+\label{fig:twin}
+\end{figure}
+
+Em junho de 2022 os 980 nós consumiram 448,8\,MWh (potência IPMI do nó, sem a refrigeração); os nó-horas rotulados como moderado e alto respondem por 16,0\% e 0,7\% disso, ou seja, essa é a energia \emph{exposta} ao risco, não a energia que pode ser economizada. Para limitar a parte recuperável, duas ações foram simuladas apenas nos nó-horas sinalizados pelo modelo: liberar GPUs reservadas cuja utilização máxima fica abaixo de 15\%, de modo que as quatro estão quase ociosas (preemptando ou encerrando a alocação, após o que uma V100 volta ao consumo ocioso de cerca de 41\,W, a mediana do M100; um limite de potência não consegue isso, pois 150\,W é o limite mínimo de potência da V100 SXM2 e o menor limite observado no M100), e levar nós não alocados à potência ociosa mediana (421\,W), o que economiza só 46\,kWh em 299 nó-horas. A economia é $E=\sum_{h}4\,(P_{\text{gpu},h}-P_{\text{idle}})\cdot 1\,\text{h}$ sobre os nó-horas sinalizados $h$ com GPUs reservadas ociosas, onde $P_{\text{gpu},h}$ é a potência média medida das quatro GPUs. Liberar GPUs ociosas domina, com um limite superior ilustrativo de 5,0\,MWh por mês (1,1\% da energia dos nós) em 107.019 nó-horas. O limite é sensível ao consumo ocioso suposto (2,3\,MWh com 50\,W, 0,7\,MWh com 60\,W) e escala linearmente com a fração de GPUs que de fato podem ser liberadas; com fatores ilustrativos de 0,30\,kgCO$_2$/kWh, da ordem da média da rede italiana reportada pela Agência Europeia do Ambiente~\cite{eea2024}, e 0,20\,EUR/kWh, o caso de 41\,W corresponde a cerca de 1,5\,tCO$_2$ e 1.000\,EUR por mês, antes de contar a refrigeração. Só a energia em kWh é medida; os valores de carbono e custo são indicativos.
+
+\section{Discussão e Limitações}
+
+A principal limitação é o escopo: foram analisados dois meses consecutivos de um único sistema, com uma só geração de GPU. O mês separado elimina a preocupação de testar o gerador em seus próprios dados de calibração, mas outras estações, clusters e aceleradores ainda precisam ser testados, e os limiares devem ser reancorados ao ponto ocioso de novo hardware. Segundo, os rótulos reais vêm do mesmo índice de regras usado na simulação, então a tarefa é a transferência de um critério especialista, não a descoberta de desperdício; os resultados não provam que todo nó-hora sinalizado é desperdício, e a validação contra uma referência independente, como anotações de operadores, fica para trabalhos futuros. Terceiro, os valores ``e se'' supõem que as GPUs liberadas não eram necessárias e que liberá-las não tem custo; validá-los exige uma intervenção controlada. Por fim, R4b e R6 nunca disparam no M100, e R4 e R5 disparam em menos de 1\% dos nó-horas, então sua contribuição não pôde ser avaliada.
+
+Do ponto de vista de gêmeo digital, o modelo físico calibrado é o núcleo reutilizável: ele treina o classificador, imputa sensores perdidos para as regras e fica, junto com os limiares, em um único arquivo de configuração que pode ser recalibrado para outra instalação; o pipeline inteiro roda em minutos em um notebook.
+
+\section{Conclusão}
+
+Este artigo mostrou que um critério de risco de desperdício energético em nós de datacenters com GPU, definido por regras, pode ser aprendido com telemetria sintética calibrada fisicamente e transferido, sem retreino, para um supercomputador real. Em 1,36 milhão de nó-horas do M100 de dois meses, um Random Forest treinado com 10.000 instâncias sintéticas atingiu macro-F1 de 0,938 no mês de calibração e 0,954 em um mês separado, com recall de 0,91 para alto risco nos dois, comparável a 1.000--3.000 rótulos reais e a 95\% de um modelo treinado com 100.000. A calibração e as probabilidades dos cenários sustentam a transferência. Com telemetria degradada, as regras com fallback físico foram a melhor opção quando um grupo de sensores se perdeu, e o classificador quando os sensores tinham ruído, então o modelo físico calibrado é o ativo central de ambos. A visão da frota limitou a energia recuperável ao liberar GPUs reservadas e ociosas a 0,7--5\,MWh por mês. Trabalhos futuros vão acrescentar um rótulo independente de desperdício, intensidade de carbono, previsão da próxima hora, mais sistemas e um gêmeo digital em tempo real. O gerador, o índice de risco e o código das análises estão disponíveis em \url{https://github.com/gregoryozaki/datacenter-waste-risk}.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}
