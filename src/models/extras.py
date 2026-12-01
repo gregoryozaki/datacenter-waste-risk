@@ -40,7 +40,7 @@ CORES = ["#e9e9e9", "#f2a600", "#b3261e"]  # low, moderate, high
 def estilo(ax):
     for s in ["top", "right"]:
         ax.spines[s].set_visible(False)
-    ax.tick_params(labelsize=6.5)
+    ax.tick_params(labelsize=8)
 
 
 def main():
@@ -94,17 +94,19 @@ def main():
     grade = r.pivot_table(index="node", columns="hour", values="pred", aggfunc="max")
     ordem = (grade >= 1).sum(axis=1).sort_values(ascending=False).index
     grade = grade.loc[ordem]
-    fig, ax = plt.subplots(figsize=(3.5, 2.6))
+    fig, ax = plt.subplots(figsize=(3.5, 2.4))
     ax.imshow(grade.to_numpy(), aspect="auto", interpolation="nearest", cmap=ListedColormap(CORES),
               vmin=0, vmax=2)
     dias = pd.DatetimeIndex(grade.columns)
     marcas = [i for i, h in enumerate(dias) if h.hour == 0 and h.day in (1, 8, 15, 22, 29)]
-    ax.set_xticks(marcas, [f"Jun {dias[i].day}" for i in marcas])
-    ax.set_yticks([0, len(grade) - 1], ["1", str(len(grade))])
-    ax.set_ylabel("Nodes (sorted by risky hours)", fontsize=7)
+    ax.set_xticks(marcas, [str(dias[i].day) for i in marcas])
+    ys = list(range(0, len(grade), 200)) + [len(grade) - 1]
+    ax.set_yticks(ys, [str(v + 1) for v in ys])
+    ax.set_ylabel("Node (sorted by risky hours)", fontsize=8)
+    ax.set_xlabel("Day (June 2022)", fontsize=8)
     estilo(ax)
     ax.legend(handles=[plt.Rectangle((0, 0), 1, 1, color=c) for c in CORES], labels=CLASSES,
-              fontsize=6, frameon=False, ncol=3, loc="upper center", bbox_to_anchor=(0.5, 1.13))
+              fontsize=8, frameon=False, ncol=3, loc="upper center", bbox_to_anchor=(0.5, 1.18))
     fig.tight_layout()
     fig.savefig(os.path.join(a.figures, "digital_twin_heatmap.png"), dpi=300)
     plt.close(fig)
