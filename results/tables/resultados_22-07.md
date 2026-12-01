@@ -36,3 +36,18 @@ Base: nó-horas com GPU completa (jun 497.925; jul 575.717)
 | RandomForest | 0.938 [0.929, 0.945] | 0.928 [0.903, 0.945] | 0.954 [0.950, 0.958] | 0.933 [0.922, 0.944] |
 | HistGB | 0.909 [0.900, 0.915] | 0.841 [0.819, 0.859] | 0.926 [0.922, 0.930] | 0.858 [0.848, 0.868] |
 | XGBoost | 0.930 [0.921, 0.937] | 0.881 [0.857, 0.897] | 0.945 [0.941, 0.949] | 0.884 [0.873, 0.893] |
+
+# Sensibilidade dos limiares, cada um a 80% e 120% (sensitivity_thresholds.py), RF macro-F1 no real
+
+| Variação | Junho | Julho |
+|---|---|---|
+| Baseline | 0.938 | 0.954 |
+| Mediana das 26 variações individuais | 0.937 | 0.953 |
+| Pior individual | 0.857 (fan_high x0.8 = 4000 rpm) | 0.823 (power_no_work_ratio x0.8 = 60 W) |
+| power_no_work_ratio x0.8 | 0.882 | 0.823 |
+| hot_no_work_temp_c x0.8 (48 °C) | 0.914 | 0.917 |
+| fan_high x0.8 | 0.857 | 0.910 |
+| Todos x0.8 | 0.827 | 0.870 |
+| Todos x1.2 | 0.964 | 0.973 |
+
+Leitura: estável perto dos limiares escolhidos (23 das 26 variações a ±0,02). Só cai quando um limiar desce para a faixa normal de operação do real (ventoinha ~4350 rpm, GPU em repouso ~41 W, temperatura mediana ~46 °C).
