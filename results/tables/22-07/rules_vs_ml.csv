@@ -1,0 +1,8 @@
+scenario,rules,rf_synthetic,rf_synthetic_without_group
+Complete telemetry,1.0,0.9538,
+GPU telemetry lost,0.3606,0.3441,0.7414
+Scheduler (jobs) lost,0.2851,0.5684,0.5007
+Node IPMI lost,0.9779,0.9441,0.9544
+Sensor noise 5%,0.9644,0.9437,
+Sensor noise 10%,0.8421,0.9163,
+Sensor noise 20%,0.6943,0.8275,
